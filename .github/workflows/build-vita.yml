@@ -43,7 +43,7 @@ jobs:
               vdpm install libvita2d
 
               echo "=== Building Fable Vita ==="
-              ./build.sh
+              bash ./build.sh
 
               test -s build/fable_vita.vpk
               echo "=== VPK generated ==="
