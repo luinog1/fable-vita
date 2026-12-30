@@ -21,7 +21,7 @@ This repository is a clean-room Vita-side prototype. It does **not** contain the
 - A PS Vita running homebrew (HENkaku / Ensō) and VitaShell.
 - [VitaSDK](https://vitasdk.org/) installed on the development computer.
 - CMake and Ninja or Make.
-- `libvita2d` and its VitaSDK dependencies. The maintained VitaSDK package listing is at [libvita2d package](https://vitasdk.org/vitasdk-web/package/libvita2d.html); upstream source is [xerpi/libvita2d](https://github.com/xerpi/libvita2d).
+- `libvita2d` and its VitaSDK dependencies. With the current `vdpm` package manager, install it with `vdpm install libvita2d`. The maintained package listing is at [libvita2d package](https://vitasdk.org/vitasdk-web/package/libvita2d.html); upstream source is [xerpi/libvita2d](https://github.com/xerpi/libvita2d).
 
 The code uses the VitaSDK toolchain and `libvita2d` for 2D GPU texture presentation. `libvita2d` is an external dependency and is not vendored here.
 
