@@ -1,0 +1,22 @@
+/build/
+/out/
+*.elf
+*.velf
+*.self
+*.vpk
+param.sfo
+eboot.bin
+*.o
+*.a
+*.so
+__pycache__/
+*.py[cod]
+# Local-only, game-derived content and retail installations
+/assets-local/
+/game-data/
+/retail/
+*.big
+*.wad
+*.stb
+*.sav
+*.pdb
