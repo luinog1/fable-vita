@@ -1,0 +1,59 @@
+name: Build Vita VPK
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vita-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build with official VitaSDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Compile and package VPK
+        run: |
+          docker run --rm \
+            --volume "${GITHUB_WORKSPACE}:/workspace" \
+            --workdir /workspace \
+            vitasdk/vitasdk:2026.08 \
+            bash -c '
+              set -euo pipefail
+              echo "=== VitaSDK ==="
+              echo "VITASDK=${VITASDK}"
+              command -v arm-vita-eabi-gcc
+              arm-vita-eabi-gcc --version | head -n 1
+
+              echo "=== Installing/verifying libvita2d ==="
+              vdpm install libvita2d
+
+              echo "=== Building Fable Vita ==="
+              ./build.sh
+
+              test -s build/fable_vita.vpk
+              echo "=== VPK generated ==="
+              ls -lh build/fable_vita.vpk
+            '
+
+      - name: Upload VPK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: fable-vita-vpk-${{ github.sha }}
+          path: build/fable_vita.vpk
+          if-no-files-found: error
+          retention-days: 14
