@@ -42,8 +42,8 @@ The VPK is generated in `build/fable_vita.vpk`.
 ### Windows (PowerShell)
 
 ```powershell
-$env:VITASDK = "C:\\vitasdk"      # adjust to your installation
-$env:Path = "$env:VITASDK\\bin;$env:Path"
+$env:VITASDK = "C:\vitasdk"      # adjust to your installation
+$env:Path = "$env:VITASDK\bin;$env:Path"
 
 cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$env:VITASDK/share/vita.toolchain.cmake" -G Ninja
 cmake --build build --parallel
