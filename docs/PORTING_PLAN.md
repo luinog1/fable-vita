@@ -19,26 +19,29 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 - [x] Load all six House 02 parts and alpha-mask materials; user confirmed the model loaded on hardware.
 - [ ] Verify alpha-cutout edges and profile scene performance separately.
 
-## Stage 3 — original hero and first playable slice
+## Stage 3 — original hero and playable opening
 
 - [x] Identify original young hero MESH_YOUNGHERO_02 in the local graphics.big.
 - [x] Confirm 76 bones, four skinned primitives and 5,466 triangles.
 - [x] Match HeroUnclothed clips to the hero skeleton by bone names and parent hierarchy.
 - [x] Export local FCH1 package with original textures, skin weights, skeleton, inverse binds and five animation clips.
-- [x] Replace the cube placeholder with the original young hero model.
 - [x] Add FCH1 runtime loading, pose sampling, skeletal skinning and dynamic VBO drawing.
 - [x] Use original idle, walk, jog, run and run-jump clips.
-- [x] Remove the broad scene-object AABB blockers that prevented reaching the objects.
-- [ ] Physically test original model appearance, correct materials, skin deformation and clip transitions on PS Vita.
+- [x] Remove broad scene-object AABB blockers.
+- [x] Resolve original StartOakValeHSP spawn from the matching TNG.
+- [x] Resolve the correct map-axis transform by comparing TNG marker heights to the FVT terrain grid.
+- [x] Decode the exact StartOakValeWest.lev Q_NewOakValeIntro_PreAttack ground navigation layer to NVG1.
+- [x] Integrate the NVG1 walkability gate into player movement.
+- [ ] Physically test original model appearance, correct materials, skin deformation, clip transitions, spawn position and navigation on PS Vita.
 - [ ] Tune character scale, camera follow, movement speed and jump using hardware observations.
 
-## Stage 4 — original Oakvale world and movement environment
+## Stage 4 — original Oakvale world and world-state navigation
 
-- [ ] Locate and load Oakvale's original .lev terrain/navigation sections.
-- [ ] Implement walkable areas, original nav quad-tree traversal and vertical-layer transitions.
-- [ ] Replace the temporary terrain-edge movement limit with original collision and obstacle geometry.
-- [ ] Convert the remaining Oakvale buildings, vegetation, props, doors and scene instances from the local GLB.
-- [ ] Add region spawn points and collision-aware navigation so the player can walk to the original houses, bridge and village paths.
+- [ ] Convert and render the remaining Oakvale buildings, vegetation, props, doors and all required scene instances from the local GLB.
+- [ ] Load the second vertical navigation layer and post-attack navigation state.
+- [ ] Implement switchable cell state transitions and connect them to door/quest events.
+- [ ] Add navigation-aware collision for vertical surfaces, buildings, fences and other obstacles beyond the ground walkability raster.
+- [ ] Add region spawn points and collision-aware navigation across the full village.
 - [ ] Profile memory, CPU and GPU cost on real Vita hardware.
 
 ## Stage 5 — opening sequence and gameplay systems

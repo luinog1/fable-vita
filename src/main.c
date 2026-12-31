@@ -21,6 +21,10 @@
 #define PLAYER_RUN_SPEED 3.90f
 #define PLAYER_JUMP_SPEED 10.5f
 #define PLAYER_GRAVITY 18.0f
+#define PLAYER_START_X 19.830322f
+#define PLAYER_START_Z -97.864502f
+#define NAV_MAP_WIDTH 128.0f
+#define NAV_MAP_HEIGHT 224.0f
 #define CAMERA_ORBIT_SPEED 72.0f
 #define CAMERA_PITCH_SPEED 48.0f
 #define CAMERA_ZOOM_SPEED 12.0f
@@ -136,9 +140,27 @@ static FvtSceneObject g_scene[] = {
 
 #define SCENE_OBJECT_COUNT (sizeof(g_scene) / sizeof(g_scene[0]))
 
+
+typedef struct {
+    uint8_t *cells;
+    uint32_t width;
+    uint32_t height;
+    GLfloat resolution;
+    int ready;
+} FvtNavigationMap;
+
+typedef struct {
+    char magic[4];
+    uint32_t version;
+    GLfloat resolution;
+    uint32_t width;
+    uint32_t height;
+} FvtNavigationHeader;
+
 static FvtHeightField g_height_field = {
     NULL, NULL, NULL, 0U, 0U, -64.0f, 64.0f, -112.0f, 112.0f, 0
 };
+static FvtNavigationMap g_navigation_map = {NULL, 0U, 0U, 0.0f, 0};
 static FchCharacter g_hero;
 static int g_anim_idle = -1;
 static int g_anim_walk = -1;
@@ -460,6 +482,134 @@ static int height_field_sample(const FvtHeightField *field,
     return 1;
 }
 
+
+/* Original Oakvale LEV walkability raster (NVG1, 0=blocked, 1=walkable, 2=switchable). */
+static int navigation_map_load(FvtNavigationMap *map,
+                               const char *path,
+                               const char *log_path)
+{
+    FILE *file = NULL;
+    FvtNavigationHeader header;
+    long file_size;
+    uint64_t expected_size;
+    uint32_t i;
+    uint32_t walkable = 0U;
+    uint32_t switchable = 0U;
+    char message[192];
+
+    if (map == NULL || path == NULL)
+        return -1;
+
+    memset(map, 0, sizeof(*map));
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        snprintf(message, sizeof(message), "Navigation: cannot open %s", path);
+        append_runtime_log(message);
+        return -1;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0 ||
+        (file_size = ftell(file)) < 0 ||
+        fseek(file, 0, SEEK_SET) != 0 ||
+        fread(&header, sizeof(header), 1U, file) != 1U) {
+        append_runtime_log("Navigation: cannot read NVG1 header.");
+        goto fail;
+    }
+
+    if (memcmp(header.magic, "NVG1", 4U) != 0 ||
+        header.version != 1U ||
+        !isfinite(header.resolution) ||
+        header.resolution <= 0.0f ||
+        header.width == 0U || header.height == 0U ||
+        header.width > 1024U || header.height > 1024U) {
+        append_runtime_log("Navigation: unsupported NVG1 header.");
+        goto fail;
+    }
+
+    expected_size = (uint64_t)sizeof(header) +
+                    (uint64_t)header.width * (uint64_t)header.height;
+    if (expected_size != (uint64_t)file_size) {
+        append_runtime_log("Navigation: NVG1 size does not match dimensions.");
+        goto fail;
+    }
+
+    map->cells = (uint8_t *)malloc((size_t)header.width * header.height);
+    if (map->cells == NULL) {
+        append_runtime_log("Navigation: insufficient memory for walkability grid.");
+        goto fail;
+    }
+
+    if (fread(map->cells, 1U, (size_t)header.width * header.height, file) !=
+        (size_t)header.width * header.height) {
+        append_runtime_log("Navigation: truncated walkability grid.");
+        goto fail;
+    }
+
+    for (i = 0U; i < header.width * header.height; ++i) {
+        if (map->cells[i] > 2U) {
+            append_runtime_log("Navigation: invalid walkability cell value.");
+            goto fail;
+        }
+        if (map->cells[i] == 1U) ++walkable;
+        else if (map->cells[i] == 2U) ++switchable;
+    }
+
+    map->width = header.width;
+    map->height = header.height;
+    map->resolution = header.resolution;
+    map->ready = 1;
+
+    snprintf(message, sizeof(message),
+             "Navigation: OK; grid=%lux%lu resolution=%.2f walkable=%lu switchable=%lu.",
+             (unsigned long)map->width, (unsigned long)map->height,
+             (double)map->resolution,
+             (unsigned long)walkable, (unsigned long)switchable);
+    append_runtime_log(message);
+
+    fclose(file);
+    return 0;
+
+fail:
+    if (file != NULL) fclose(file);
+    free(map->cells);
+    memset(map, 0, sizeof(*map));
+    return -1;
+}
+
+static int navigation_map_is_walkable(const FvtNavigationMap *map,
+                                      GLfloat local_x,
+                                      GLfloat local_z)
+{
+    GLfloat map_x;
+    GLfloat map_y;
+    int column;
+    int row;
+    uint8_t value;
+
+    if (map == NULL || !map->ready)
+        return 0;
+
+    /* LEV/TNG map Y is inverted relative to the exported GLB's local Z. */
+    map_x = local_x + NAV_MAP_WIDTH * 0.5f;
+    map_y = NAV_MAP_HEIGHT * 0.5f - local_z;
+
+    if (map_x < 0.0f || map_y < 0.0f ||
+        map_x > NAV_MAP_WIDTH || map_y > NAV_MAP_HEIGHT)
+        return 0;
+
+    column = (int)floorf(map_x / map->resolution);
+    row = (int)floorf(map_y / map->resolution);
+    if (column >= (int)map->width) column = (int)map->width - 1;
+    if (row >= (int)map->height) row = (int)map->height - 1;
+    if (column < 0 || row < 0)
+        return 0;
+
+    value = map->cells[(size_t)row * map->width + (size_t)column];
+    /* Switchable cells may become traversable when their original door/state opens. */
+    return value == 1U || value == 2U;
+}
+
+
 static int load_scene(FvtSceneObject *scene, size_t scene_count)
 {
     size_t i;
@@ -561,15 +711,17 @@ static void player_reset(FvtPlayer *player)
     GLfloat ground_height = 0.0f;
 
     memset(player, 0, sizeof(*player));
-    player->x = 0.0f;
-    player->z = 0.0f;
+    player->x = PLAYER_START_X;
+    player->z = PLAYER_START_Z;
     if (height_field_sample(&g_height_field, player->x, player->z,
                             &ground_height)) {
         player->y = ground_height;
         player->grounded = 1;
     }
     player->yaw = 0.0f;
-    append_runtime_log("Player: respawned at the Oakvale start point.");
+    if (!navigation_map_is_walkable(&g_navigation_map, player->x, player->z))
+        append_runtime_log("Player warning: original StartOakValeHSP spawn is not walkable in the loaded state.");
+    append_runtime_log("Player: spawned at original TNG marker StartOakValeHSP (pre-attack Oakvale).");
 }
 
 static int player_update(FvtPlayer *player,
@@ -622,14 +774,16 @@ static int player_update(FvtPlayer *player,
         GLfloat candidate_ground;
 
         if (height_field_sample(&g_height_field, next_x, player->z,
-                                &candidate_ground)) {
+                                &candidate_ground) &&
+            navigation_map_is_walkable(&g_navigation_map, next_x, player->z)) {
             player->x = next_x;
         }
 
         {
             GLfloat next_z = player->z + move_z * speed * dt;
             if (height_field_sample(&g_height_field, player->x, next_z,
-                                    &candidate_ground)) {
+                                    &candidate_ground) &&
+                navigation_map_is_walkable(&g_navigation_map, player->x, next_z)) {
                 player->z = next_z;
             }
         }
@@ -768,8 +922,14 @@ int main(void)
     if (load_scene(g_scene, SCENE_OBJECT_COUNT) != 0)
         show_load_error();
 
-    (void)height_field_load(&g_height_field,
-                            "ux0:data/StartOakValeWest_terrain.fvt");
+    if (height_field_load(&g_height_field,
+                           "ux0:data/StartOakValeWest_terrain.fvt") != 0)
+        show_load_error();
+
+    if (navigation_map_load(&g_navigation_map,
+                            "ux0:data/StartOakValeWest_Q_NewOakValeIntro_PreAttack_layer0_halfunit.nvg",
+                            LOADER_LOG) != 0)
+        show_load_error();
 
     if (fch_character_load(&g_hero, "ux0:data/StartOakValeYoungHero.fch",
                            LOADER_LOG) != 0)
@@ -791,7 +951,7 @@ int main(void)
 
     player_reset(&player);
     camera_reset(&camera, &player);
-    append_runtime_log("Original hero gameplay: MESH_YOUNGHERO_02 with 76-bone skinning and Fable locomotion clips. Left stick move; right stick camera; CROSS jump; SQUARE run; L/R zoom; Triangle respawn.");
+    append_runtime_log("Original Oakvale intro slice: StartOakValeHSP spawn and pre-attack LEV navigation. Left stick move; right stick camera; CROSS jump; SQUARE run; L/R zoom; Triangle respawn.");
     if (!g_height_field.ready)
         append_runtime_log("Gameplay warning: terrain grounding is using the flat fallback.");
 

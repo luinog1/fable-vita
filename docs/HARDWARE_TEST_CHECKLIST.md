@@ -37,21 +37,26 @@ Record the following for each test run:
 ## Confirmed on build 01.16 — 2026-12-31
 
 - [x] Temporary playable movement loop runs on the physical Vita.
-- [x] Player responds to the left analog stick and the camera follows.
 - [x] User reported that the movement loop works.
-- [x] Identified broad AABB blockers as the reason the player could not approach scene objects; these are removed in 01.17.
+- [x] Broad AABB blockers were identified as the invisible barriers.
 
-## Build 01.17 — original young hero and Fable locomotion
+## Build 01.17 — original young hero
 
-- [ ] VPK installs with the same 22 .fvt / .ftx scene files plus StartOakValeYoungHero.fch in ux0:data.
-- [ ] Original young hero model appears with its four original textures/material parts.
-- [ ] Head, torso, arms, legs and facial/attachment bones deform correctly.
-- [ ] Idle, walk, jog, run and run-jump transitions play and remain aligned with player movement.
-- [ ] Left stick movement and third-person camera behave correctly.
-- [ ] Cross jump lands on the terrain; Square selects the original run animation.
-- [ ] No major FPS drop, stutter, crash, missing texture or model distortion.
-- [ ] Character can move up to the house, bench, rock and bridge without invisible AABB barriers.
-- [ ] Confirm model scale and ground contact on physical hardware.
+- [ ] VPK installs with existing scene files plus StartOakValeYoungHero.fch.
+- [ ] Original young hero appears with all four materials.
+- [ ] Skin deformation and original idle/walk/jog/run/run-jump clips work.
+- [ ] No major FPS drop or crash.
+
+## Build 01.18 — original Oakvale opening navigation
+
+- [ ] VPK installs with 22 scene .fvt/.ftx files, StartOakValeYoungHero.fch and the NVG1 navigation grid in ux0:data (24 files total).
+- [ ] Player spawns at the original StartOakValeHSP marker near map coordinates X=83.8303, Y=209.8645.
+- [ ] Player grounds against the FVT height sample at that position.
+- [ ] Left stick movement follows the LEV Q_NewOakValeIntro_PreAttack ground-layer walkability raster.
+- [ ] Blocked cells prevent movement; walkable and switchable cells are accepted.
+- [ ] Player can leave the original start area along the paths and approach the populated part of the Oakvale map.
+- [ ] Right stick camera, Cross jump, Square run and Triangle respawn still work.
+- [ ] No major stutter, crash, missing hero or missing nav file.
 
 ## Results
 
