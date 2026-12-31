@@ -27,17 +27,24 @@ Record the following for each test run:
 - [x] Rock FTX1 texture: 512 × 512 RGBA8.
 - [x] Textured terrain and rock appear together on the physical Vita.
 
-## Additional static object — build 01.12
+## Confirmed on build 01.12 — 2026-12-31
 
-- [ ] VPK installs and launches with terrain, rock and bench files present.
-- [ ] Terrain and original 293 × 512 texture remain visible.
-- [ ] Rock remains visible at its original Oakvale position.
-- [ ] Bench FVT1 loader: 749 vertices, 2,028 indices, 676 triangles.
-- [ ] Bench FTX1 texture: 512 × 256 RGBA8.
-- [ ] Bench appears at its original Oakvale position.
-- [ ] Square focuses the camera on the rock; Circle focuses on the bench; Triangle restores the map view.
-- [ ] Left/right sticks, L2/R2 and D-pad controls still work.
-- [ ] No major stutter, crash or texture loss in the three-object scene.
+- [x] VPK installs and launches with terrain, rock and bench files present.
+- [x] Terrain and original 293 × 512 texture remain visible.
+- [x] Rock remains visible at its original Oakvale position.
+- [x] Bench FVT1 loader: 749 vertices, 2,028 indices, 676 triangles.
+- [x] Bench FTX1 texture: 512 × 256 RGBA8.
+- [x] Bench appears at its original Oakvale position.
+- [x] Square focuses the camera on the rock; Circle focuses on the bench; Triangle restores the map view.
+- [x] Left/right sticks, L2/R2 and D-pad controls still work.
+- [x] Three-object scene tested on physical hardware; user confirmed the bench is visible.
+
+## Build 01.13 — data-driven scene table
+
+- [ ] VPK installs and launches with the three scene entries loaded by the generic loop.
+- [ ] Terrain, rock and bench remain visible in their original positions.
+- [ ] Square focuses the rock; Circle focuses the bench; Triangle restores the map view.
+- [ ] No major stutter, crash or texture loss.
 
 ## Results
 

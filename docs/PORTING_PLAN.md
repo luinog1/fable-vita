@@ -34,8 +34,9 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 - [x] Load the Oakvale ground mesh and original albedo texture from external FVT1/FTX1 files.
 - [x] Verify the controllable inspection camera on a physical Vita.
 - [x] Load and draw the rock mesh and texture at its original Oakvale position on a physical Vita.
-- [ ] Load and draw the bench mesh and texture at its original Oakvale position on a physical Vita.
-- [ ] Replace the small fixed scene setup with a data-driven list of static scene instances.
+- [x] Load and draw the bench mesh and texture at its original Oakvale position on a physical Vita.
+- [x] Replace the fixed per-object loading/drawing code with a data-driven static scene table.
+- [ ] Physically verify build 01.13 still renders the complete scene through the generic scene loop.
 - [ ] Support multi-primitive, multi-material static objects.
 
 ## Stage 5 — gameplay systems

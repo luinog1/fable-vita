@@ -6,7 +6,7 @@ A native PlayStation Vita homebrew port research project for **Fable: The Lost C
 
 This repository is a clean-room Vita-side prototype. It does **not** contain the original game executable, game assets, extracted textures, sounds, models, or other proprietary content.
 
-> **Status: early 3D scene-rendering proof.** The app loads a locally converted Oakvale ground mesh and texture, plus a static rock and a wooden bench at their original map positions. Build 01.12 draws three independently textured FVT1 meshes and retains the controller-driven inspection camera. It is not yet a playable Fable port.
+> **Status: early 3D scene-rendering proof.** Build 01.13 loads a data-driven list of independently textured FVT1 scene objects. The Oakvale terrain, rock and wooden bench have all been confirmed together on physical PS Vita hardware in build 01.12. This is not yet a playable Fable port.
 
 ## Current milestone
 
@@ -16,19 +16,22 @@ This repository is a clean-room Vita-side prototype. It does **not** contain the
 - [x] Physically load and render the textured Oakvale ground in 3D.
 - [x] Add and physically verify the controller-driven inspection camera.
 - [x] Convert and physically render one Oakvale rock instance with its own texture.
-- [x] Convert a separate wooden bench instance to FVT1 + FTX1 locally.
-- [ ] Physically verify the bench drawn at its original scene position.
-- [ ] Expand the scene loader to handle object lists and multi-primitive assets.
+- [x] Convert and physically render a wooden bench at its original scene position.
+- [x] Replace per-object loading/drawing code with a data-driven static scene table.
+- [ ] Physically verify build 01.13 still renders all three objects through the generic scene loop.
+- [ ] Expand conversion and rendering to multi-primitive, multi-material assets.
 
 ## Scene assets
 
-Build 01.12 expects six local files in `ux0:data`:
+Build 01.13 currently expects six local files in `ux0:data`:
 
 - `StartOakValeWest_terrain.fvt` / `.ftx` — terrain geometry and base-colour texture.
 - `StartOakValeWest_rock.fvt` / `.ftx` — one static rock instance and texture.
 - `StartOakValeWest_bench.fvt` / `.ftx` — one static bench instance and texture.
 
-All are converted from the user's own local GLB on the Intel Mac and transferred to the Vita using VitaShell FTP. No extracted or converted game asset is stored in this repository or uploaded as a GitHub Actions artifact.
+The manifest is the `g_scene[]` table in `src/main.c`. Each entry supplies a name, FVT path, FTX path, map-relative position and optional camera-focus button. Loading and drawing iterate over this table; adding another single-primitive object no longer requires another bespoke draw call.
+
+All files are converted from the user's own local GLB on the Intel Mac and transferred to the Vita using VitaShell FTP. No extracted or converted game asset is stored in this repository or uploaded as a GitHub Actions artifact.
 
 ## Textured scene viewer controls
 
