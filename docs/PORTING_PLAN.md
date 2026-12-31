@@ -34,7 +34,8 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 - [x] Verify basic client-array drawing on a physical Vita.
 - [x] Verify depth-buffer ordering on a physical Vita.
 - [x] Verify VBO-backed vertex/color drawing on a physical Vita.
-- [ ] Verify EBO/index-buffer drawing on a physical Vita.
+- [x] Verify EBO/index-buffer drawing on a physical Vita.
+- [ ] Verify a continuously rotating perspective cube using VBO + EBO and depth testing on a physical Vita.
 - [ ] Implement and validate a procedural terrain grid with depth testing and vertex colors.
 - [ ] Add a loader for the small static scene format from Stage 3.
 - [ ] Render the Oakvale ground mesh first, then one static object and one texture.
