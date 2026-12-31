@@ -1,36 +1,47 @@
 #include <vitaGL.h>
+#include <stdint.h>
 
 /*
- * Depth-buffer diagnostic.
- * Keeps the known-working client-array drawing path and adds only Z testing.
- * No VBOs, controller input, animation or Fable assets are used here.
+ * VBO diagnostic.
+ * Reproduces the known-working two-triangle depth test, but stores all
+ * vertices and colors in one GPU array buffer instead of client-side arrays.
+ * No EBO, controller input, animation or Fable assets are used here.
  */
 
+#define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
+
+enum {
+    FLOATS_PER_TRIANGLE = 9,
+    FLOATS_PER_ATTRIBUTE = 18
+};
+
 /*
- * Smaller, nearer triangle: drawn first and should remain visible.
- * Note: glOrtho(..., near=-1, far=1) negates eye-space Z, so +0.5
- * maps to the nearer depth value in this projection.
+ * Buffer layout:
+ *   [near vertices: 9]
+ *   [far vertices: 9]
+ *   [near colors: 9]
+ *   [far colors: 9]
+ *
+ * The near triangle uses +0.5 because the orthographic projection has
+ * near=-1 and far=1, which reverses eye-space Z.
  */
-static const GLfloat near_vertices[] = {
+static const GLfloat vbo_data[] = {
+    /* Near triangle vertices (yellow, in front). */
     330.0f, 190.0f, 0.5f,
     630.0f, 190.0f, 0.5f,
-    480.0f, 385.0f, 0.5f
-};
+    480.0f, 385.0f, 0.5f,
 
-static const GLfloat near_colors[] = {
-    1.00f, 0.82f, 0.12f,
-    1.00f, 0.82f, 0.12f,
-    1.00f, 0.82f, 0.12f
-};
-
-/* Larger, farther triangle: drawn second and should not cover the near one. */
-static const GLfloat far_vertices[] = {
+    /* Far triangle vertices (RGB, behind). */
     150.0f, 110.0f, -0.5f,
     810.0f, 110.0f, -0.5f,
-    480.0f, 470.0f, -0.5f
-};
+    480.0f, 470.0f, -0.5f,
 
-static const GLfloat far_colors[] = {
+    /* Near triangle colors (yellow). */
+    1.00f, 0.82f, 0.12f,
+    1.00f, 0.82f, 0.12f,
+    1.00f, 0.82f, 0.12f,
+
+    /* Far triangle colors (red, green, blue). */
     0.95f, 0.20f, 0.16f,
     0.18f, 0.82f, 0.34f,
     0.20f, 0.42f, 1.00f
@@ -38,10 +49,9 @@ static const GLfloat far_colors[] = {
 
 int main(void)
 {
-    /*
-     * vitaGL's return value reports whether it had to fall back to a smaller
-     * display resolution; it is not a generic initialization success flag.
-     */
+    GLuint vertex_buffer = 0;
+
+    /* The return value is a display-resolution fallback flag, not init status. */
     (void)vglInit(0x800000);
 
     vglWaitVblankStart(GL_TRUE);
@@ -57,24 +67,30 @@ int main(void)
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
+    /* Create and upload one static vertex buffer. */
+    glGenBuffers(1, &vertex_buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(vbo_data), vbo_data, GL_STATIC_DRAW);
+
+    /* From this point, gl*Pointer arguments are byte offsets into the VBO. */
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+
     for (;;) {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        glEnableClientState(GL_VERTEX_ARRAY);
-        glEnableClientState(GL_COLOR_ARRAY);
-
-        /* Draw the near triangle first. */
-        glVertexPointer(3, GL_FLOAT, 0, near_vertices);
-        glColorPointer(3, GL_FLOAT, 0, near_colors);
+        /* Near yellow triangle. */
+        glVertexPointer(3, GL_FLOAT, 0, BUFFER_OFFSET(0));
+        glColorPointer(3, GL_FLOAT, 0,
+                       BUFFER_OFFSET(FLOATS_PER_ATTRIBUTE * sizeof(GLfloat)));
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
-        /* Draw the far triangle second; depth testing should preserve the near one. */
-        glVertexPointer(3, GL_FLOAT, 0, far_vertices);
-        glColorPointer(3, GL_FLOAT, 0, far_colors);
+        /* Far RGB triangle; depth testing must keep the yellow triangle in front. */
+        glVertexPointer(3, GL_FLOAT, 0,
+                       BUFFER_OFFSET(FLOATS_PER_TRIANGLE * sizeof(GLfloat)));
+        glColorPointer(3, GL_FLOAT, 0,
+                       BUFFER_OFFSET((FLOATS_PER_ATTRIBUTE + FLOATS_PER_TRIANGLE) * sizeof(GLfloat)));
         glDrawArrays(GL_TRIANGLES, 0, 3);
-
-        glDisableClientState(GL_COLOR_ARRAY);
-        glDisableClientState(GL_VERTEX_ARRAY);
 
         vglSwapBuffers(GL_FALSE);
     }
