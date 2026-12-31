@@ -24,7 +24,9 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 - [x] Convert one static Oakvale rock instance to local FVT1 + FTX1.
 - [x] Convert one static Oakvale bench instance to local FVT1 + FTX1.
 - [x] Convert both trader-bridge primitives and their separate base-colour materials.
-- [ ] Add alpha-mask/blend handling and more complex texture/material features.
+- [x] Convert all six Oakvale House 02 primitives and their base-colour textures locally.
+- [x] Add per-part OPAQUE, MASK and BLEND rendering states (alpha test, blend function and depth-write control).
+
 - [x] Keep all extracted and converted game content outside Git and Actions artifacts.
 
 ## Stage 4 — 3D rendering proof (in progress)
@@ -38,9 +40,9 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 - [x] Load and draw the bench mesh and texture at its original Oakvale position on a physical Vita.
 - [x] Replace the fixed per-object loading/drawing code with a data-driven static scene table.
 - [x] Implement scene objects containing multiple independently textured parts.
-- [ ] Physically verify the trader bridge's two primitives render aligned together in build 01.14.
-- [ ] Add alpha-mask/blend material handling.
-- [ ] Add more multi-primitive static assets, then batching and visibility culling.
+- [x] Physically verify the trader bridge's two primitives render aligned together in build 01.14.
+- [ ] Physically verify House 02's six parts and two alpha-mask materials in build 01.15.
+- [ ] Profile multi-part asset memory and frame time, then add batching and visibility culling.
 
 ## Stage 5 — gameplay systems
 
