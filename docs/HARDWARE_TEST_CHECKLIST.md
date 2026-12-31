@@ -40,13 +40,21 @@ Record the following for each test run:
 - [x] Generic scene loop physically tested; user confirmed it works.
 - [x] Square focuses rock; Circle focuses bench; Triangle resets.
 
-## Build 01.14 — multi-part scene object
+## Confirmed on build 01.14 — 2026-12-31
 
-- [ ] VPK installs and launches with all five FVT/FTX pairs present.
-- [ ] Existing terrain, rock and bench remain visible.
-- [ ] Trader bridge primitive 0 (3,200 triangles) and primitive 1 (916 triangles) both appear.
-- [ ] Bridge's two materials align into one complete bridge at the original Oakvale location.
-- [ ] Cross focuses the bridge; Triangle restores the map view.
+- [x] VPK installs and launches with the ten local terrain, rock, bench and bridge FVT/FTX files.
+- [x] Existing terrain, rock and bench remain visible.
+- [x] Both trader bridge material parts appear aligned at the original Oakvale location.
+- [x] Cross focuses the bridge; Triangle restores the map view.
+- [x] User confirmed the complete scene works on physical hardware.
+
+## Build 01.15 — Oakvale House 02 and alpha materials
+
+- [ ] VPK installs and launches with all 22 local FVT/FTX files present.
+- [ ] Existing terrain, rock, bench and trader bridge remain visible.
+- [ ] House 02's six primitives (4,916 triangles total) appear aligned as one building.
+- [ ] The two `MASK` materials cut out transparent pixels rather than drawing rectangular texture backgrounds.
+- [ ] Start focuses House 02; Triangle restores the map view.
 - [ ] No major stutter, crash or texture loss.
 
 ## Results
