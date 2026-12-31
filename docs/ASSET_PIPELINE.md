@@ -1,28 +1,48 @@
-# First asset pipeline milestone
+# First map asset pipeline milestone
 
-## Current contract
+## Current source export
 
-The Vita viewer expects exactly one image at:
+The first map export completed locally from the user's own Fable: The Lost Chapters installation:
 
 ```text
-ux0:data/fablevita/title.png
+~/FableData/exports/52879407306/StartOakValeWest.glb
 ```
 
-The image is read by `vita2d_load_PNG_file`; it is not embedded in the VPK and does not have to be committed to this repository. A wide image is scaled uniformly to fit within 848×390 pixels on the 960×544 screen.
+A local structural inspection found:
 
-## Source material
+- GLB 2.0, about 34.4 MB.
+- 728 nodes and 156 mesh definitions.
+- 301 triangle primitives and 301 materials.
+- 135 embedded images/textures.
+- About 373,209 triangles across referenced mesh instances.
+- No buffer-view range errors or invalid accessor-to-bufferView references in the audit.
 
-Use only a copy of Fable: The Lost Chapters that you are entitled to use. The project does not provide `Fable.exe`, `.big` archives, decoded textures, or other game files.
+The mesh includes the terrain scene and a `Things` hierarchy for placed objects. The export log reported 725 placed things out of 874 candidates and no foliage instances for this map. The model and inspection JSON remain local on the Mac; neither was uploaded to GitHub.
 
-The public [FableDecomp research repository](https://github.com/BuffJesus/FableDecomp) documents the retail `.big` container and GBANK texture formats and provides host-side tools. Its current texture module documents decoding of many frontend and world texture entries. The exact export command and image chosen for the Vita build still need a small, reproducible extraction test; no game-derived output is checked in here.
+## Vita runtime direction
 
-## Safe workflow
+The current Vita app has an early vitaGL renderer proof using a synthetic terrain grid. It does not load glTF or the Oakvale export yet.
 
-1. On the host PC, work from a user-owned Fable TLC installation or a private copy of its data files.
-2. Extract one known frontend/title texture with a read-only workflow.
-3. Convert it to PNG without overwriting the original bank.
-4. Run `python tools/check_title_png.py <file.png>`.
-5. Copy the PNG to `ux0:data/fablevita/title.png` with VitaShell USB or FTP.
-6. Launch Fable Vita and confirm fit, orientation, colors and memory behavior on real hardware.
+The next converter should not copy the full desktop GLB directly to the Vita. It should produce a compact static-scene package with:
+
+- Positions and indices in Vita-friendly binary buffers.
+- Normals and UVs only where the runtime needs them.
+- Material grouping/batching to reduce the 301 source primitives/material bindings.
+- Reduced texture sizes and a memory budget suitable for the Vita.
+- A small manifest containing section bounds and offsets for streaming.
+
+Start with the terrain alone. After that works on hardware, add one static object and one texture, then evaluate the full Things hierarchy.
+
+## Source material and safety
+
+Use only a copy of Fable: The Lost Chapters that the user is entitled to use. The project does not provide `Fable.exe`, `.big` archives, decoded textures, or other game files.
 
 Keep extracted, decoded, resized and converted game content outside Git. This is an engineering workflow, not permission to redistribute game assets.
+
+## Local workflow
+
+1. Run the private `fable-vita-local-tools` workflow on the Mac self-hosted runner to export a map.
+2. Use the private local inspection workflow to validate the GLB structure.
+3. Inspect and convert the terrain section first.
+4. Copy only the locally generated test package to `ux0:data/fablevita/` for a physical Vita test.
+5. Record source entry IDs, dimensions, format, conversion settings and hashes in local logs; do not commit proprietary output.
