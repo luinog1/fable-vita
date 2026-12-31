@@ -21,15 +21,23 @@ Record the following for each test run:
 - [x] Left stick pans; right stick orbits and pitches.
 - [x] L2/R2 zoom; D-pad up/down adjusts focus height; Triangle resets.
 
-## Additional static object — build 01.11
+## Confirmed on build 01.11 — 2026-12-31
 
-- [ ] VPK installs and launches with terrain + rock files present.
+- [x] Rock FVT1 loader: 186 vertices, 684 indices, 228 triangles.
+- [x] Rock FTX1 texture: 512 × 512 RGBA8.
+- [x] Textured terrain and rock appear together on the physical Vita.
+
+## Additional static object — build 01.12
+
+- [ ] VPK installs and launches with terrain, rock and bench files present.
 - [ ] Terrain and original 293 × 512 texture remain visible.
-- [ ] Rock FVT1 loader: 186 vertices, 684 indices, 228 triangles.
-- [ ] Rock FTX1 texture loader: 512 × 512 RGBA8.
-- [ ] Rock appears at its original Oakvale position, resting on the terrain.
-- [ ] Square focuses the camera on the rock; Triangle restores the map view.
-- [ ] Camera controls still work and the scene remains stable.
+- [ ] Rock remains visible at its original Oakvale position.
+- [ ] Bench FVT1 loader: 749 vertices, 2,028 indices, 676 triangles.
+- [ ] Bench FTX1 texture: 512 × 256 RGBA8.
+- [ ] Bench appears at its original Oakvale position.
+- [ ] Square focuses the camera on the rock; Circle focuses on the bench; Triangle restores the map view.
+- [ ] Left/right sticks, L2/R2 and D-pad controls still work.
+- [ ] No major stutter, crash or texture loss in the three-object scene.
 
 ## Results
 

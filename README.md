@@ -6,30 +6,29 @@ A native PlayStation Vita homebrew port research project for **Fable: The Lost C
 
 This repository is a clean-room Vita-side prototype. It does **not** contain the original game executable, game assets, extracted textures, sounds, models, or other proprietary content.
 
-> **Status: early 3D scene-rendering proof.** The app loads a locally converted Oakvale ground mesh and texture, plus one static rock instance at its original map position. Build 01.11 extends the scene to draw two independently textured FVT1 meshes and retains the controller-driven inspection camera. It is not yet a playable Fable port.
+> **Status: early 3D scene-rendering proof.** The app loads a locally converted Oakvale ground mesh and texture, plus a static rock and a wooden bench at their original map positions. Build 01.12 draws three independently textured FVT1 meshes and retains the controller-driven inspection camera. It is not yet a playable Fable port.
 
 ## Current milestone
 
-- [x] Create a standalone project, separate from FableDecomp.
-- [x] Add a VitaSDK build and VPK packaging.
+- [x] Create a standalone project and VitaSDK build.
 - [x] Export and audit the user's first Fable map locally.
 - [x] Convert the Oakvale ground mesh to FVT1 and its texture to FTX1.
 - [x] Physically load and render the textured Oakvale ground in 3D.
 - [x] Add and physically verify the controller-driven inspection camera.
-- [x] Convert one small Oakvale rock instance to FVT1 + FTX1 locally.
-- [ ] Physically verify the rock drawn at its original scene position.
-- [ ] Add more scene objects and multi-material object support.
+- [x] Convert and physically render one Oakvale rock instance with its own texture.
+- [x] Convert a separate wooden bench instance to FVT1 + FTX1 locally.
+- [ ] Physically verify the bench drawn at its original scene position.
+- [ ] Expand the scene loader to handle object lists and multi-primitive assets.
 
 ## Scene assets
 
-The current scene expects four local files in `ux0:data`:
+Build 01.12 expects six local files in `ux0:data`:
 
-- `StartOakValeWest_terrain.fvt` — terrain geometry.
-- `StartOakValeWest_terrain.ftx` — terrain base-colour texture.
-- `StartOakValeWest_rock.fvt` — one static rock instance.
-- `StartOakValeWest_rock.ftx` — the rock base-colour texture.
+- `StartOakValeWest_terrain.fvt` / `.ftx` — terrain geometry and base-colour texture.
+- `StartOakValeWest_rock.fvt` / `.ftx` — one static rock instance and texture.
+- `StartOakValeWest_bench.fvt` / `.ftx` — one static bench instance and texture.
 
-All four files are converted from the user's own local GLB on the Intel Mac and transferred to the Vita using VitaShell FTP. No extracted or converted game asset is stored in this repository or uploaded as a GitHub Actions artifact.
+All are converted from the user's own local GLB on the Intel Mac and transferred to the Vita using VitaShell FTP. No extracted or converted game asset is stored in this repository or uploaded as a GitHub Actions artifact.
 
 ## Textured scene viewer controls
 
@@ -37,7 +36,8 @@ All four files are converted from the user's own local GLB on the Intel Mac and 
 - Right analog stick: orbit left/right and adjust camera pitch.
 - L2 / R2: zoom in / out.
 - D-pad up / down: raise / lower the camera's focus point.
-- Square: focus the camera on the new rock object.
+- Square: focus the camera on the rock.
+- Circle: focus the camera on the bench.
 - Triangle: reset the camera to the map overview.
 
 The camera is an inspection/orbit camera, not a player character controller.
@@ -51,7 +51,7 @@ The workflow at [Build Vita VPK](.github/workflows/build-vita.yml) uses the offi
 3. In **Artifacts**, download `fable-vita-vpk-...`.
 4. Extract the ZIP; the `.vpk` is inside.
 
-Each artifact is retained for 14 days. The cloud build compiles and packages the VPK; testing still requires a physical PS Vita.
+Each artifact is retained for 14 days. The cloud build compiles the app; testing still requires a physical PS Vita.
 
 ## Local build
 
@@ -73,15 +73,15 @@ The first Fable map remains on the user's Mac:
 ~/FableData/exports/52879407306/StartOakValeWest.glb
 ```
 
-It contains 728 nodes, 156 mesh definitions, 135 embedded images and about 373,209 triangles across mesh instances. The terrain and the selected rock object are converted only by private local workflows running on the user's Intel Mac.
+It contains 728 nodes, 156 mesh definitions, 135 embedded images and about 373,209 triangles across mesh instances. The terrain, rock and bench are converted only by private local workflows running on the user's Intel Mac.
 
-The rock is `Things/node_288` / `MESH_LARGEROCK_LICHEN_05`, primitive 0. Its center is placed relative to the terrain's FVT1 center using the local conversion metadata. The GLB and output FVT/FTX files are not uploaded to GitHub.
+The bench is `Things/node_285` / `MESH_OBJECT_TOWNBENCH_01`, primitive 0. Its center is placed relative to the terrain's FVT1 center using the local conversion metadata. The GLB and output FVT/FTX files are not uploaded to GitHub.
 
 ## Project boundaries
 
 - `src/` contains the Vita application.
 - `docs/` contains the porting plan, asset workflow and hardware test checklist.
-- `tools/` contains host-side validation utilities; it must not modify the retail game installation.
+- `tools/` contains host-side validation utilities; they must not modify the retail game installation.
 - Game-derived files must remain outside Git. Do not commit `Fable.exe`, `.big` banks, extracted assets, converted content, retail PDBs, or screenshots containing proprietary game material.
 
 ## Relationship to FableDecomp
@@ -90,4 +90,4 @@ The PC reverse-engineering project is a research reference, not a dependency of 
 
 ## License
 
-Project-authored code and documentation are MIT-licensed. Third-party dependencies retain their own licenses; see `NOTICE.md`. This does not grant rights to Fable: The Lost Chapters, its assets, trademarks, or other third-party material.
+Project-authored code and build scripts are MIT-licensed. Third-party dependencies retain their own licenses; see `NOTICE.md`. This does not grant rights to Fable: The Lost Chapters, its assets, trademarks, or other third-party material.

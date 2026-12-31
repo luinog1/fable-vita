@@ -11,6 +11,8 @@
 #define TEXTURE_FILE "ux0:data/StartOakValeWest_terrain.ftx"
 #define ROCK_FILE    "ux0:data/StartOakValeWest_rock.fvt"
 #define ROCK_TEXTURE_FILE "ux0:data/StartOakValeWest_rock.ftx"
+#define BENCH_FILE   "ux0:data/StartOakValeWest_bench.fvt"
+#define BENCH_TEXTURE_FILE "ux0:data/StartOakValeWest_bench.ftx"
 #define LOADER_LOG   "ux0:data/FableVita_loader.log"
 
 #define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
@@ -25,10 +27,14 @@
 #define CAMERA_ZOOM_SPEED       8.0f
 #define CAMERA_FOCUS_Y_SPEED    18.0f
 
-/* Object center in FVT terrain-local world units, from the local GLB conversion report. */
-#define ROCK_CENTER_X (-48.0585077f)
-#define ROCK_CENTER_Y (-4.3792631f)
-#define ROCK_CENTER_Z (5.8594452f)
+/* Object centers in FVT terrain-local world units, from local GLB reports. */
+#define ROCK_CENTER_X  (-48.0585077f)
+#define ROCK_CENTER_Y  (-4.3792631f)
+#define ROCK_CENTER_Z  (5.8594452f)
+
+#define BENCH_CENTER_X (15.7943438f)
+#define BENCH_CENTER_Y (-12.4484792f)
+#define BENCH_CENTER_Z (-20.8105115f)
 
 typedef struct {
     GLfloat target_x;
@@ -84,6 +90,16 @@ static void camera_focus_rock(FvtCamera *camera)
     camera->distance = 4.8f;
 }
 
+static void camera_focus_bench(FvtCamera *camera)
+{
+    camera->target_x = BENCH_CENTER_X;
+    camera->target_y = BENCH_CENTER_Y;
+    camera->target_z = BENCH_CENTER_Z;
+    camera->yaw = 0.0f;
+    camera->pitch = 42.0f;
+    camera->distance = 4.8f;
+}
+
 static void camera_update(FvtCamera *camera, const SceCtrlData *pad)
 {
     const GLfloat dt = CAMERA_FRAME_SECONDS;
@@ -98,6 +114,10 @@ static void camera_update(FvtCamera *camera, const SceCtrlData *pad)
     }
     if ((pad->buttons & SCE_CTRL_SQUARE) != 0U) {
         camera_focus_rock(camera);
+        return;
+    }
+    if ((pad->buttons & SCE_CTRL_CIRCLE) != 0U) {
+        camera_focus_bench(camera);
         return;
     }
 
@@ -192,8 +212,10 @@ int main(void)
 {
     FvtMesh terrain;
     FvtMesh rock;
+    FvtMesh bench;
     FvtTexture terrain_texture;
     FvtTexture rock_texture;
+    FvtTexture bench_texture;
     FvtCamera camera;
     SceCtrlData pad;
 
@@ -211,7 +233,7 @@ int main(void)
 
     /*
      * Game-derived files stay outside this repository.
-     * Transfer terrain + rock FVT/FTX files to ux0:data over VitaShell FTP.
+     * Transfer terrain, rock and bench FVT/FTX pairs to ux0:data over VitaShell FTP.
      */
     if (fvt_mesh_load(&terrain, TERRAIN_FILE, LOADER_LOG) != 0) {
         show_load_error();
@@ -225,12 +247,18 @@ int main(void)
     if (fvt_texture_load(&rock_texture, ROCK_TEXTURE_FILE, LOADER_LOG) != 0) {
         show_load_error();
     }
+    if (fvt_mesh_load(&bench, BENCH_FILE, LOADER_LOG) != 0) {
+        show_load_error();
+    }
+    if (fvt_texture_load(&bench_texture, BENCH_TEXTURE_FILE, LOADER_LOG) != 0) {
+        show_load_error();
+    }
 
     camera_reset(&camera);
     if (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG) < 0) {
         append_runtime_log("Controller warning: analog sampling mode unavailable.");
     }
-    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset; SQUARE focus rock.");
+    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset; SQUARE focus rock; CIRCLE focus bench.");
 
     glClearColor(0.035f, 0.055f, 0.085f, 1.0f);
 
@@ -252,10 +280,12 @@ int main(void)
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        /* Draw the ground first; the rock uses its original Oakvale world placement. */
+        /* The ground, rock and bench retain their original Oakvale placements. */
         draw_mesh(&terrain, &terrain_texture, &camera, 0.0f, 0.0f, 0.0f);
         draw_mesh(&rock, &rock_texture, &camera,
                   ROCK_CENTER_X, ROCK_CENTER_Y, ROCK_CENTER_Z);
+        draw_mesh(&bench, &bench_texture, &camera,
+                  BENCH_CENTER_X, BENCH_CENTER_Y, BENCH_CENTER_Z);
 
         vglSwapBuffers(GL_TRUE);
     }
