@@ -19,7 +19,7 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 
 set(VITA_APP_NAME "Fable Vita")
 set(VITA_TITLEID "FBLV00001")
-set(VITA_VERSION "01.00")
+set(VITA_VERSION "01.01")
 
 add_executable(${PROJECT_NAME}
     src/main.c
@@ -32,23 +32,24 @@ target_compile_options(${PROJECT_NAME} PRIVATE
     -Wformat=2
 )
 
-# Link set follows the upstream libvita2d sample's VitaSDK link requirements.
+# vitaGL maps the OpenGL ES-style drawing calls to the Vita's SceGxm GPU.
+# Libraries follow the upstream vitaGL VBO sample link requirements.
 target_link_libraries(${PROJECT_NAME} PRIVATE
-    vita2d
-    SceDisplay_stub
-    SceGxm_stub
-    SceSysmodule_stub
-    SceCtrl_stub
-    ScePgf_stub
-    ScePvf_stub
-    SceCommonDialog_stub
-    freetype
-    png
-    jpeg
-    z
-    m
+    vitaGL
+    stdc++
     c
+    SceCommonDialog_stub
+    m
+    SceGxm_stub
+    SceDisplay_stub
     SceAppMgr_stub
+    mathneon
+    vitashark
+    SceShaccCgExt
+    taihen_stub
+    SceShaccCg_stub
+    SceKernelDmacMgr_stub
+    SceCtrl_stub
 )
 
 vita_create_self(${PROJECT_NAME}.self ${PROJECT_NAME})
