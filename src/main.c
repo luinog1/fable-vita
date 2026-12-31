@@ -1,106 +1,131 @@
 #include <vitaGL.h>
+#include <math.h>
 #include <stdint.h>
 
 /*
- * Animated indexed-cube diagnostic.
+ * Procedural terrain-grid diagnostic.
  *
- * One VBO stores positions followed by per-face vertex colors. One EBO stores
- * 36 uint16 indices (12 triangles). The cube exercises perspective projection,
- * model-view transforms, depth testing and continuous rendering on the Vita.
- * It deliberately uses no shaders, textures, game assets or controller input.
+ * A 41 x 41 heightfield is generated locally. A single interleaved VBO stores
+ * position + RGB vertex color, and an EBO stores the grid's triangle indices.
+ * The scene exercises perspective, depth testing and indexed rendering over a
+ * larger mesh than the earlier cube test. No Fable assets or shaders are used.
  */
 
 #define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
 
 enum {
-    CUBE_VERTEX_COUNT = 24,
-    POSITION_FLOATS = CUBE_VERTEX_COUNT * 3
+    GRID_SEGMENTS = 40,
+    GRID_SIDE = GRID_SEGMENTS + 1,
+    GRID_VERTEX_COUNT = GRID_SIDE * GRID_SIDE,
+    GRID_INDEX_COUNT = GRID_SEGMENTS * GRID_SEGMENTS * 6
 };
 
-/*
- * Four independent vertices per face keep each face a solid color.
- * Face order: front, back, right, left, top, bottom.
- */
-static const GLfloat cube_vertices[] = {
-    /* Front (+Z). */
-    -1.0f, -1.0f,  1.0f,
-     1.0f, -1.0f,  1.0f,
-     1.0f,  1.0f,  1.0f,
-    -1.0f,  1.0f,  1.0f,
+typedef struct {
+    GLfloat x, y, z;
+    GLfloat r, g, b;
+} TerrainVertex;
 
-    /* Back (-Z). */
-     1.0f, -1.0f, -1.0f,
-    -1.0f, -1.0f, -1.0f,
-    -1.0f,  1.0f, -1.0f,
-     1.0f,  1.0f, -1.0f,
+static TerrainVertex terrain_vertices[GRID_VERTEX_COUNT];
+static uint16_t terrain_indices[GRID_INDEX_COUNT];
 
-    /* Right (+X). */
-     1.0f, -1.0f,  1.0f,
-     1.0f, -1.0f, -1.0f,
-     1.0f,  1.0f, -1.0f,
-     1.0f,  1.0f,  1.0f,
+static GLfloat clamp01(GLfloat value)
+{
+    if (value < 0.0f) return 0.0f;
+    if (value > 1.0f) return 1.0f;
+    return value;
+}
 
-    /* Left (-X). */
-    -1.0f, -1.0f, -1.0f,
-    -1.0f, -1.0f,  1.0f,
-    -1.0f,  1.0f,  1.0f,
-    -1.0f,  1.0f, -1.0f,
+static GLfloat mixf(GLfloat a, GLfloat b, GLfloat t)
+{
+    return a + (b - a) * t;
+}
 
-    /* Top (+Y). */
-    -1.0f,  1.0f,  1.0f,
-     1.0f,  1.0f,  1.0f,
-     1.0f,  1.0f, -1.0f,
-    -1.0f,  1.0f, -1.0f,
+static void terrain_color(GLfloat height, GLfloat *r, GLfloat *g, GLfloat *b)
+{
+    GLfloat t;
 
-    /* Bottom (-Y). */
-    -1.0f, -1.0f, -1.0f,
-     1.0f, -1.0f, -1.0f,
-     1.0f, -1.0f,  1.0f,
-    -1.0f, -1.0f,  1.0f
-};
+    if (height < -0.35f) {
+        /* Low ground: muted earth/olive. */
+        t = clamp01((height + 1.25f) / 0.90f);
+        *r = mixf(0.16f, 0.25f, t);
+        *g = mixf(0.22f, 0.31f, t);
+        *b = mixf(0.12f, 0.16f, t);
+    } else if (height < 0.40f) {
+        /* Grassland: darker green rising to brighter grass. */
+        t = clamp01((height + 0.35f) / 0.75f);
+        *r = mixf(0.20f, 0.36f, t);
+        *g = mixf(0.43f, 0.61f, t);
+        *b = mixf(0.18f, 0.27f, t);
+    } else if (height < 0.95f) {
+        /* High ground: green gradually blends into exposed stone. */
+        t = clamp01((height - 0.40f) / 0.55f);
+        *r = mixf(0.36f, 0.61f, t);
+        *g = mixf(0.61f, 0.56f, t);
+        *b = mixf(0.27f, 0.43f, t);
+    } else {
+        /* Highest points: pale rock. */
+        *r = 0.64f;
+        *g = 0.60f;
+        *b = 0.49f;
+    }
+}
 
-static const GLfloat cube_colors[] = {
-    /* Front: red. */
-    0.95f, 0.20f, 0.16f,  0.95f, 0.20f, 0.16f,
-    0.95f, 0.20f, 0.16f,  0.95f, 0.20f, 0.16f,
+static GLfloat terrain_height(GLfloat x, GLfloat z)
+{
+    /* Overlapping low-frequency waves create broad, rolling hills. */
+    return 0.82f * sinf(x * 0.38f) * cosf(z * 0.34f)
+         + 0.34f * sinf((x + z) * 0.62f)
+         + 0.18f * cosf((x * x + z * z) * 0.12f);
+}
 
-    /* Back: green. */
-    0.18f, 0.82f, 0.34f,  0.18f, 0.82f, 0.34f,
-    0.18f, 0.82f, 0.34f,  0.18f, 0.82f, 0.34f,
+static void build_terrain(void)
+{
+    int row;
+    int col;
+    int next_index = 0;
 
-    /* Right: blue. */
-    0.20f, 0.42f, 1.00f,  0.20f, 0.42f, 1.00f,
-    0.20f, 0.42f, 1.00f,  0.20f, 0.42f, 1.00f,
+    for (row = 0; row < GRID_SIDE; ++row) {
+        for (col = 0; col < GRID_SIDE; ++col) {
+            const int index = row * GRID_SIDE + col;
+            const GLfloat x = ((GLfloat)col / (GLfloat)GRID_SEGMENTS - 0.5f) * 16.0f;
+            const GLfloat z = ((GLfloat)row / (GLfloat)GRID_SEGMENTS - 0.5f) * 16.0f;
+            const GLfloat y = terrain_height(x, z);
 
-    /* Left: yellow. */
-    1.00f, 0.82f, 0.12f,  1.00f, 0.82f, 0.12f,
-    1.00f, 0.82f, 0.12f,  1.00f, 0.82f, 0.12f,
+            terrain_vertices[index].x = x;
+            terrain_vertices[index].y = y;
+            terrain_vertices[index].z = z;
+            terrain_color(y,
+                          &terrain_vertices[index].r,
+                          &terrain_vertices[index].g,
+                          &terrain_vertices[index].b);
+        }
+    }
 
-    /* Top: purple. */
-    0.72f, 0.28f, 0.94f,  0.72f, 0.28f, 0.94f,
-    0.72f, 0.28f, 0.94f,  0.72f, 0.28f, 0.94f,
+    /*
+     * Each cell becomes two indexed triangles. Winding is consistent across
+     * the grid; face culling stays disabled for this first terrain proof.
+     */
+    for (row = 0; row < GRID_SEGMENTS; ++row) {
+        for (col = 0; col < GRID_SEGMENTS; ++col) {
+            const uint16_t top_left = (uint16_t)(row * GRID_SIDE + col);
+            const uint16_t top_right = (uint16_t)(top_left + 1);
+            const uint16_t bottom_left = (uint16_t)(top_left + GRID_SIDE);
+            const uint16_t bottom_right = (uint16_t)(bottom_left + 1);
 
-    /* Bottom: cyan. */
-    0.12f, 0.82f, 0.88f,  0.12f, 0.82f, 0.88f,
-    0.12f, 0.82f, 0.88f,  0.12f, 0.82f, 0.88f
-};
+            terrain_indices[next_index++] = top_left;
+            terrain_indices[next_index++] = bottom_left;
+            terrain_indices[next_index++] = top_right;
 
-/* Two triangles for each of the six faces. */
-static const uint16_t cube_indices[] = {
-     0,  1,  2,   0,  2,  3,
-     4,  5,  6,   4,  6,  7,
-     8,  9, 10,   8, 10, 11,
-    12, 13, 14,  12, 14, 15,
-    16, 17, 18,  16, 18, 19,
-    20, 21, 22,  20, 22, 23
-};
+            terrain_indices[next_index++] = top_right;
+            terrain_indices[next_index++] = bottom_left;
+            terrain_indices[next_index++] = bottom_right;
+        }
+    }
+}
 
 int main(void)
 {
     GLuint buffers[2] = {0, 0};
-    GLfloat angle = 0.0f;
-    const GLsizei index_count =
-        (GLsizei)(sizeof(cube_indices) / sizeof(cube_indices[0]));
 
     /* The return value is a display-resolution fallback flag, not init status. */
     (void)vglInit(0x800000);
@@ -112,53 +137,44 @@ int main(void)
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
 
-    /* 60-degree vertical field of view, 16:9-ish Vita display, near=1, far=20. */
+    /* 60-degree perspective projection, with room for the full terrain depth. */
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    glFrustum(-1.018f, 1.018f, -0.577f, 0.577f, 1.0f, 20.0f);
+    glFrustum(-1.018f, 1.018f, -0.577f, 0.577f, 1.0f, 50.0f);
 
-    /* Build a single VBO: all positions, then all RGB colors. */
+    build_terrain();
+
+    /* One VBO contains 1,681 interleaved position + color vertices. */
     glGenBuffers(2, buffers);
 
     glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(cube_vertices) + sizeof(cube_colors),
-                 NULL, GL_STATIC_DRAW);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(cube_vertices), cube_vertices);
-    glBufferSubData(GL_ARRAY_BUFFER, sizeof(cube_vertices),
-                    sizeof(cube_colors), cube_colors);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(terrain_vertices),
+                 terrain_vertices, GL_STATIC_DRAW);
 
-    /* EBO: 36 16-bit indices, 12 triangles. */
+    /* EBO: 9,600 uint16 indices, representing 3,200 triangles. */
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(cube_indices),
-                 cube_indices, GL_STATIC_DRAW);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(terrain_indices),
+                 terrain_indices, GL_STATIC_DRAW);
 
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
 
     glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
-    glVertexPointer(3, GL_FLOAT, 0, BUFFER_OFFSET(0));
-    glColorPointer(3, GL_FLOAT, 0,
-                   BUFFER_OFFSET(POSITION_FLOATS * sizeof(GLfloat)));
+    glVertexPointer(3, GL_FLOAT, sizeof(TerrainVertex), BUFFER_OFFSET(0));
+    glColorPointer(3, GL_FLOAT, sizeof(TerrainVertex),
+                   BUFFER_OFFSET(3 * sizeof(GLfloat)));
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
+
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glTranslatef(0.0f, -2.3f, -20.0f);
+    glRotatef(34.0f, 1.0f, 0.0f, 0.0f);
 
     for (;;) {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-        glMatrixMode(GL_MODELVIEW);
-        glLoadIdentity();
-        glTranslatef(0.0f, 0.0f, -5.0f);
-        glRotatef(25.0f, 1.0f, 0.0f, 0.0f);
-        glRotatef(angle, 0.0f, 1.0f, 0.0f);
-        glRotatef(angle * 0.35f, 0.0f, 0.0f, 1.0f);
-
-        glDrawElements(GL_TRIANGLES, index_count, GL_UNSIGNED_SHORT,
+        glDrawElements(GL_TRIANGLES, GRID_INDEX_COUNT, GL_UNSIGNED_SHORT,
                        BUFFER_OFFSET(0));
         vglSwapBuffers(GL_FALSE);
-
-        angle += 0.45f;
-        if (angle >= 360.0f) {
-            angle -= 360.0f;
-        }
     }
 
     return 0;
