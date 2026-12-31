@@ -138,7 +138,7 @@ int main(void)
     float pitch = 55.0f;
     int running = 1;
 
-    if (!vglInit(0x80000)) {
+    if (!vglInit(0x800000)) {
         sceKernelExitProcess(1);
         return 1;
     }
