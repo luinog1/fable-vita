@@ -26,9 +26,13 @@ static const GLfloat colors[] = {
 
 int main(void)
 {
-    if (!vglInit(0x800000)) {
-        return 1;
-    }
+    /*
+     * vitaGL returns GL_TRUE when it had to fall back to a smaller display
+     * resolution; GL_FALSE is the normal native-resolution case. It does
+     * not report generic initialization success, so do not use it as an
+     * application-startup condition.
+     */
+    (void)vglInit(0x800000);
 
     vglWaitVblankStart(GL_TRUE);
     glViewport(0, 0, 960, 544);
