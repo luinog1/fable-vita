@@ -6,11 +6,15 @@
  * No VBOs, controller input, animation or Fable assets are used here.
  */
 
-/* Smaller, nearer triangle: drawn first and should remain visible. */
+/*
+ * Smaller, nearer triangle: drawn first and should remain visible.
+ * Note: glOrtho(..., near=-1, far=1) negates eye-space Z, so +0.5
+ * maps to the nearer depth value in this projection.
+ */
 static const GLfloat near_vertices[] = {
-    330.0f, 190.0f, -0.5f,
-    630.0f, 190.0f, -0.5f,
-    480.0f, 385.0f, -0.5f
+    330.0f, 190.0f, 0.5f,
+    630.0f, 190.0f, 0.5f,
+    480.0f, 385.0f, 0.5f
 };
 
 static const GLfloat near_colors[] = {
@@ -21,9 +25,9 @@ static const GLfloat near_colors[] = {
 
 /* Larger, farther triangle: drawn second and should not cover the near one. */
 static const GLfloat far_vertices[] = {
-    150.0f, 110.0f, 0.5f,
-    810.0f, 110.0f, 0.5f,
-    480.0f, 470.0f, 0.5f
+    150.0f, 110.0f, -0.5f,
+    810.0f, 110.0f, -0.5f,
+    480.0f, 470.0f, -0.5f
 };
 
 static const GLfloat far_colors[] = {
