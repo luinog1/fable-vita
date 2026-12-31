@@ -21,13 +21,13 @@ set(VITA_APP_NAME "Fable Vita")
 set(VITA_TITLEID "FBLV00001")
 set(VITA_VERSION "01.08")
 
-add_executable(\${PROJECT_NAME}
+add_executable(${PROJECT_NAME}
     src/main.c
     src/fvt_mesh.c
     src/fvt_texture.c
 )
 
-target_compile_options(\${PROJECT_NAME} PRIVATE
+target_compile_options(${PROJECT_NAME} PRIVATE
     -g
     -Wall
     -Wextra
@@ -38,7 +38,7 @@ target_compile_options(\${PROJECT_NAME} PRIVATE
 # vitaGL maps the OpenGL ES-style drawing calls to the Vita's SceGxm GPU.
 # Libraries follow the upstream vitaGL VBO sample link requirements.
 # Keep the link order aligned with the upstream vitaGL draw_elements sample.
-target_link_libraries(\${PROJECT_NAME} PRIVATE
+target_link_libraries(${PROJECT_NAME} PRIVATE
     vitaGL
     stdc++
     c
@@ -55,8 +55,8 @@ target_link_libraries(\${PROJECT_NAME} PRIVATE
     SceKernelDmacMgr_stub
 )
 
-vita_create_self(\${PROJECT_NAME}.self \${PROJECT_NAME})
-vita_create_vpk(\${PROJECT_NAME}.vpk \${VITA_TITLEID} \${PROJECT_NAME}.self
-    VERSION \${VITA_VERSION}
-    NAME \${VITA_APP_NAME}
+vita_create_self(${PROJECT_NAME}.self ${PROJECT_NAME})
+vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} ${PROJECT_NAME}.self
+    VERSION ${VITA_VERSION}
+    NAME ${VITA_APP_NAME}
 )
