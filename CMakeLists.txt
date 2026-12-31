@@ -34,6 +34,7 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 
 # vitaGL maps the OpenGL ES-style drawing calls to the Vita's SceGxm GPU.
 # Libraries follow the upstream vitaGL VBO sample link requirements.
+# Keep the link order aligned with the upstream vitaGL draw_elements sample.
 target_link_libraries(${PROJECT_NAME} PRIVATE
     vitaGL
     stdc++
@@ -42,14 +43,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     m
     SceGxm_stub
     SceDisplay_stub
-    SceAppMgr_stub
     mathneon
+    SceAppMgr_stub
     vitashark
     SceShaccCgExt
     taihen_stub
     SceShaccCg_stub
     SceKernelDmacMgr_stub
-    SceCtrl_stub
 )
 
 vita_create_self(${PROJECT_NAME}.self ${PROJECT_NAME})
