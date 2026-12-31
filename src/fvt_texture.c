@@ -112,7 +112,7 @@ int fvt_texture_load(FvtTexture *texture, const char *path, const char *log_path
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    /* vitaGL only implements GL_UNPACK_ROW_LENGTH; RGBA8 rows are already 4-byte aligned. */
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
                  (GLsizei)header.width, (GLsizei)header.height, 0,
                  GL_RGBA, GL_UNSIGNED_BYTE, pixels);
