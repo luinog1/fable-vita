@@ -2,36 +2,35 @@
 #include <stdint.h>
 
 /*
- * VBO diagnostic.
- * Reproduces the known-working two-triangle depth test, but stores all
- * vertices and colors in one GPU array buffer instead of client-side arrays.
- * No EBO, controller input, animation or Fable assets are used here.
+ * EBO diagnostic.
+ * Uses one VBO for the two triangles' vertices and colors and one EBO for
+ * their indices. The depth test and geometry are the already verified path.
+ * No controller input, animation or Fable assets are used here.
  */
 
 #define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
 
 enum {
-    FLOATS_PER_TRIANGLE = 9,
     FLOATS_PER_ATTRIBUTE = 18
 };
 
 /*
- * Buffer layout:
+ * VBO layout:
  *   [near vertices: 9]
  *   [far vertices: 9]
  *   [near colors: 9]
  *   [far colors: 9]
  *
- * The near triangle uses +0.5 because the orthographic projection has
- * near=-1 and far=1, which reverses eye-space Z.
+ * With this orthographic projection (near=-1, far=1), +0.5 maps nearer
+ * than -0.5 in the depth buffer.
  */
 static const GLfloat vbo_data[] = {
-    /* Near triangle vertices (yellow, in front). */
+    /* Near yellow triangle vertices. */
     330.0f, 190.0f, 0.5f,
     630.0f, 190.0f, 0.5f,
     480.0f, 385.0f, 0.5f,
 
-    /* Far triangle vertices (RGB, behind). */
+    /* Far RGB triangle vertices. */
     150.0f, 110.0f, -0.5f,
     810.0f, 110.0f, -0.5f,
     480.0f, 470.0f, -0.5f,
@@ -47,9 +46,16 @@ static const GLfloat vbo_data[] = {
     0.20f, 0.42f, 1.00f
 };
 
+/* First triangle is near/yellow; second is far/RGB. */
+static const uint16_t index_data[] = {
+    0, 1, 2,
+    3, 4, 5
+};
+
 int main(void)
 {
-    GLuint vertex_buffer = 0;
+    GLuint buffers[2] = {0, 0};
+    const GLsizei index_count = (GLsizei)(sizeof(index_data) / sizeof(index_data[0]));
 
     /* The return value is a display-resolution fallback flag, not init status. */
     (void)vglInit(0x800000);
@@ -67,30 +73,31 @@ int main(void)
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    /* Create and upload one static vertex buffer. */
-    glGenBuffers(1, &vertex_buffer);
-    glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer);
+    /* Buffer 0: vertex/color data. Buffer 1: index data. */
+    glGenBuffers(2, buffers);
+
+    glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
     glBufferData(GL_ARRAY_BUFFER, sizeof(vbo_data), vbo_data, GL_STATIC_DRAW);
 
-    /* From this point, gl*Pointer arguments are byte offsets into the VBO. */
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(index_data), index_data, GL_STATIC_DRAW);
+
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
+
+    /* Configure both attributes once; indices select the six vertices. */
+    glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
+    glVertexPointer(3, GL_FLOAT, 0, BUFFER_OFFSET(0));
+    glColorPointer(3, GL_FLOAT, 0,
+                   BUFFER_OFFSET(FLOATS_PER_ATTRIBUTE * sizeof(GLfloat)));
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
 
     for (;;) {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        /* Near yellow triangle. */
-        glVertexPointer(3, GL_FLOAT, 0, BUFFER_OFFSET(0));
-        glColorPointer(3, GL_FLOAT, 0,
-                       BUFFER_OFFSET(FLOATS_PER_ATTRIBUTE * sizeof(GLfloat)));
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-
-        /* Far RGB triangle; depth testing must keep the yellow triangle in front. */
-        glVertexPointer(3, GL_FLOAT, 0,
-                       BUFFER_OFFSET(FLOATS_PER_TRIANGLE * sizeof(GLfloat)));
-        glColorPointer(3, GL_FLOAT, 0,
-                       BUFFER_OFFSET((FLOATS_PER_ATTRIBUTE + FLOATS_PER_TRIANGLE) * sizeof(GLfloat)));
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        /* Indexed draw: yellow triangle first, RGB triangle second. */
+        glDrawElements(GL_TRIANGLES, index_count, GL_UNSIGNED_SHORT, BUFFER_OFFSET(0));
 
         vglSwapBuffers(GL_FALSE);
     }
