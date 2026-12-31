@@ -1,42 +1,51 @@
 #include <vitaGL.h>
 
 /*
- * Minimal vitaGL hardware test.
- * Deliberately excludes VBOs, depth testing, input and game assets.
- * This isolates vitaGL initialization and the basic draw/swap path.
+ * Depth-buffer diagnostic.
+ * Keeps the known-working client-array drawing path and adds only Z testing.
+ * No VBOs, controller input, animation or Fable assets are used here.
  */
 
-static const GLfloat vertices[] = {
-    180.0f, 140.0f, 0.0f,
-    780.0f, 140.0f, 0.0f,
-    480.0f, 420.0f, 0.0f,
-    180.0f, 140.0f, 0.0f,
-    780.0f, 140.0f, 0.0f,
-    480.0f, 420.0f, 0.0f
+/* Smaller, nearer triangle: drawn first and should remain visible. */
+static const GLfloat near_vertices[] = {
+    330.0f, 190.0f, -0.5f,
+    630.0f, 190.0f, -0.5f,
+    480.0f, 385.0f, -0.5f
 };
 
-static const GLfloat colors[] = {
-    0.95f, 0.25f, 0.15f,
-    0.20f, 0.85f, 0.35f,
-    0.20f, 0.45f, 1.00f,
-    0.95f, 0.25f, 0.15f,
-    0.20f, 0.85f, 0.35f,
-    0.20f, 0.45f, 1.00f
+static const GLfloat near_colors[] = {
+    1.00f, 0.82f, 0.12f,
+    1.00f, 0.82f, 0.12f,
+    1.00f, 0.82f, 0.12f
+};
+
+/* Larger, farther triangle: drawn second and should not cover the near one. */
+static const GLfloat far_vertices[] = {
+    150.0f, 110.0f, 0.5f,
+    810.0f, 110.0f, 0.5f,
+    480.0f, 470.0f, 0.5f
+};
+
+static const GLfloat far_colors[] = {
+    0.95f, 0.20f, 0.16f,
+    0.18f, 0.82f, 0.34f,
+    0.20f, 0.42f, 1.00f
 };
 
 int main(void)
 {
     /*
-     * vitaGL returns GL_TRUE when it had to fall back to a smaller display
-     * resolution; GL_FALSE is the normal native-resolution case. It does
-     * not report generic initialization success, so do not use it as an
-     * application-startup condition.
+     * vitaGL's return value reports whether it had to fall back to a smaller
+     * display resolution; it is not a generic initialization success flag.
      */
     (void)vglInit(0x800000);
 
     vglWaitVblankStart(GL_TRUE);
     glViewport(0, 0, 960, 544);
     glClearColor(0.035f, 0.055f, 0.085f, 1.0f);
+    glClearDepth(1.0);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
 
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -45,13 +54,21 @@ int main(void)
     glLoadIdentity();
 
     for (;;) {
-        glClear(GL_COLOR_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         glEnableClientState(GL_VERTEX_ARRAY);
         glEnableClientState(GL_COLOR_ARRAY);
-        glVertexPointer(3, GL_FLOAT, 0, vertices);
-        glColorPointer(3, GL_FLOAT, 0, colors);
+
+        /* Draw the near triangle first. */
+        glVertexPointer(3, GL_FLOAT, 0, near_vertices);
+        glColorPointer(3, GL_FLOAT, 0, near_colors);
         glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        /* Draw the far triangle second; depth testing should preserve the near one. */
+        glVertexPointer(3, GL_FLOAT, 0, far_vertices);
+        glColorPointer(3, GL_FLOAT, 0, far_colors);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
         glDisableClientState(GL_COLOR_ARRAY);
         glDisableClientState(GL_VERTEX_ARRAY);
 
