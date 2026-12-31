@@ -9,9 +9,12 @@
 
 #define TERRAIN_FILE "ux0:data/StartOakValeWest_terrain.fvt"
 #define TEXTURE_FILE "ux0:data/StartOakValeWest_terrain.ftx"
+#define ROCK_FILE    "ux0:data/StartOakValeWest_rock.fvt"
+#define ROCK_TEXTURE_FILE "ux0:data/StartOakValeWest_rock.ftx"
 #define LOADER_LOG   "ux0:data/FableVita_loader.log"
 
 #define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
+#define TERRAIN_SCALE 0.10f
 
 #define CAMERA_DEFAULT_PITCH    45.0f
 #define CAMERA_DEFAULT_DISTANCE 19.0f
@@ -21,6 +24,11 @@
 #define CAMERA_PITCH_SPEED      50.0f
 #define CAMERA_ZOOM_SPEED       8.0f
 #define CAMERA_FOCUS_Y_SPEED    18.0f
+
+/* Object center in FVT terrain-local world units, from the local GLB conversion report. */
+#define ROCK_CENTER_X (-48.0585077f)
+#define ROCK_CENTER_Y (-4.3792631f)
+#define ROCK_CENTER_Z (5.8594452f)
 
 typedef struct {
     GLfloat target_x;
@@ -66,6 +74,16 @@ static void camera_reset(FvtCamera *camera)
     camera->distance = CAMERA_DEFAULT_DISTANCE;
 }
 
+static void camera_focus_rock(FvtCamera *camera)
+{
+    camera->target_x = ROCK_CENTER_X;
+    camera->target_y = ROCK_CENTER_Y;
+    camera->target_z = ROCK_CENTER_Z;
+    camera->yaw = 0.0f;
+    camera->pitch = 42.0f;
+    camera->distance = 4.8f;
+}
+
 static void camera_update(FvtCamera *camera, const SceCtrlData *pad)
 {
     const GLfloat dt = CAMERA_FRAME_SECONDS;
@@ -76,6 +94,10 @@ static void camera_update(FvtCamera *camera, const SceCtrlData *pad)
 
     if ((pad->buttons & SCE_CTRL_TRIANGLE) != 0U) {
         camera_reset(camera);
+        return;
+    }
+    if ((pad->buttons & SCE_CTRL_SQUARE) != 0U) {
+        camera_focus_rock(camera);
         return;
     }
 
@@ -104,7 +126,16 @@ static void camera_update(FvtCamera *camera, const SceCtrlData *pad)
     camera->target_y = clampf(camera->target_y, -22.6f, 22.6f);
     camera->target_z = clampf(camera->target_z, -112.0f, 112.0f);
     camera->pitch = clampf(camera->pitch, 18.0f, 78.0f);
-    camera->distance = clampf(camera->distance, 10.0f, 36.0f);
+    camera->distance = clampf(camera->distance, 4.0f, 36.0f);
+}
+
+static void reset_runtime_log(void)
+{
+    FILE *log_file = fopen(LOADER_LOG, "w");
+
+    if (log_file != NULL) {
+        fclose(log_file);
+    }
 }
 
 static void append_runtime_log(const char *message)
@@ -128,12 +159,45 @@ static void show_load_error(void)
     }
 }
 
+static void draw_mesh(const FvtMesh *mesh,
+                      const FvtTexture *texture,
+                      const FvtCamera *camera,
+                      GLfloat offset_x,
+                      GLfloat offset_y,
+                      GLfloat offset_z)
+{
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glTranslatef(0.0f, 0.0f, -camera->distance);
+    glRotatef(camera->pitch, 1.0f, 0.0f, 0.0f);
+    glRotatef(camera->yaw, 0.0f, 1.0f, 0.0f);
+    glTranslatef(-camera->target_x, -camera->target_y, -camera->target_z);
+    glTranslatef(offset_x, offset_y, offset_z);
+    glScalef(TERRAIN_SCALE, TERRAIN_SCALE, TERRAIN_SCALE);
+
+    glBindTexture(GL_TEXTURE_2D, texture->texture_id);
+
+    glBindBuffer(GL_ARRAY_BUFFER, mesh->vertex_buffer);
+    glVertexPointer(3, GL_FLOAT, sizeof(FvtVertex),
+                    BUFFER_OFFSET(offsetof(FvtVertex, position)));
+    glTexCoordPointer(2, GL_FLOAT, sizeof(FvtVertex),
+                      BUFFER_OFFSET(offsetof(FvtVertex, uv)));
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh->index_buffer);
+    glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_SHORT,
+                   BUFFER_OFFSET(0));
+}
+
 int main(void)
 {
     FvtMesh terrain;
+    FvtMesh rock;
     FvtTexture terrain_texture;
+    FvtTexture rock_texture;
     FvtCamera camera;
     SceCtrlData pad;
+
+    reset_runtime_log();
 
     /* The return value is a display-resolution fallback flag, not init status. */
     (void)vglInit(0x800000);
@@ -146,14 +210,19 @@ int main(void)
     glDisable(GL_CULL_FACE);
 
     /*
-     * The game-derived mesh and texture stay outside this repository.
-     * Transfer both local files to ux0:data over VitaShell FTP before launch.
+     * Game-derived files stay outside this repository.
+     * Transfer terrain + rock FVT/FTX files to ux0:data over VitaShell FTP.
      */
     if (fvt_mesh_load(&terrain, TERRAIN_FILE, LOADER_LOG) != 0) {
         show_load_error();
     }
-
     if (fvt_texture_load(&terrain_texture, TEXTURE_FILE, LOADER_LOG) != 0) {
+        show_load_error();
+    }
+    if (fvt_mesh_load(&rock, ROCK_FILE, LOADER_LOG) != 0) {
+        show_load_error();
+    }
+    if (fvt_texture_load(&rock_texture, ROCK_TEXTURE_FILE, LOADER_LOG) != 0) {
         show_load_error();
     }
 
@@ -161,7 +230,7 @@ int main(void)
     if (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG) < 0) {
         append_runtime_log("Controller warning: analog sampling mode unavailable.");
     }
-    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset.");
+    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset; SQUARE focus rock.");
 
     glClearColor(0.035f, 0.055f, 0.085f, 1.0f);
 
@@ -171,19 +240,10 @@ int main(void)
     glFrustum(-0.745f, 0.745f, -0.419f, 0.419f, 1.0f, 300.0f);
 
     glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, terrain_texture.texture_id);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
 
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-
-    glBindBuffer(GL_ARRAY_BUFFER, terrain.vertex_buffer);
-    glVertexPointer(3, GL_FLOAT, sizeof(FvtVertex),
-                    BUFFER_OFFSET(offsetof(FvtVertex, position)));
-    glTexCoordPointer(2, GL_FLOAT, sizeof(FvtVertex),
-                      BUFFER_OFFSET(offsetof(FvtVertex, uv)));
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, terrain.index_buffer);
 
     for (;;) {
         if (sceCtrlPeekBufferPositive(0, &pad, 1) > 0) {
@@ -192,17 +252,11 @@ int main(void)
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        glMatrixMode(GL_MODELVIEW);
-        glLoadIdentity();
-        glTranslatef(0.0f, 0.0f, -camera.distance);
-        glRotatef(camera.pitch, 1.0f, 0.0f, 0.0f);
-        glRotatef(camera.yaw, 0.0f, 1.0f, 0.0f);
-        glTranslatef(-camera.target_x, -camera.target_y, -camera.target_z);
-        glScalef(0.10f, 0.10f, 0.10f);
+        /* Draw the ground first; the rock uses its original Oakvale world placement. */
+        draw_mesh(&terrain, &terrain_texture, &camera, 0.0f, 0.0f, 0.0f);
+        draw_mesh(&rock, &rock_texture, &camera,
+                  ROCK_CENTER_X, ROCK_CENTER_Y, ROCK_CENTER_Z);
 
-        glDrawElements(GL_TRIANGLES, terrain.index_count, GL_UNSIGNED_SHORT,
-                       BUFFER_OFFSET(0));
-        /* VSync keeps the fixed per-frame camera movement rate consistent. */
         vglSwapBuffers(GL_TRUE);
     }
 

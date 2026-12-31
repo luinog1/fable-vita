@@ -14,36 +14,33 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 ## Stage 2 — Vita runtime and first image (completed as a diagnostic milestone)
 
 - [x] Create a clean, independent repository.
-- [x] Add a VitaSDK CMake build and VPK packaging.
-- [x] Build and install the initial diagnostic viewer on a physical Vita.
-- [x] Confirm the app shell and controller/input loop.
+- [x] Add a VitaSDK build and VPK packaging.
+- [x] Confirm the app shell and controller/input loop on hardware.
 
 ## Stage 3 — asset conversion (first map export completed)
 
 - [x] Build the FableForge CLI locally on the user's Intel Mac without uploading game files.
 - [x] Export `StartOakValeWest` from the user's own Fable TLC installation.
-- [x] Audit the GLB container and embedded resources locally.
-- [x] Convert the Oakvale terrain primitive to the local FVT1 mesh format.
-- [x] Export its base-color texture to the local FTX1 RGBA8 format.
-- [ ] Expand the converter to support additional scene meshes, materials and texture sets.
-- [ ] Add broader scene-level bounds, texture-dimension, material and geometry validation.
-- [x] Keep all extracted and converted game content outside Git.
+- [x] Audit the local GLB: 728 nodes, 156 mesh definitions, 135 embedded images.
+- [x] Convert the Oakvale ground primitive to local FVT1.
+- [x] Export the terrain base-colour texture to local FTX1 RGBA8.
+- [x] Convert one static Oakvale rock instance to local FVT1 (186 vertices, 228 triangles).
+- [x] Export the rock's base-colour texture to local FTX1 RGBA8.
+- [ ] Expand conversion to multi-primitive objects and additional scene materials.
+- [x] Keep all extracted and converted game content outside Git and Actions artifacts.
 
 ## Stage 4 — 3D rendering proof (in progress)
 
 - [x] Select vitaGL as the initial accelerated OpenGL route.
-- [x] Build vitaGL in GitHub Actions with its startup splashscreen disabled and debug symbols retained.
-- [x] Verify basic client-array drawing on a physical Vita.
-- [x] Verify depth-buffer ordering on a physical Vita.
-- [x] Verify VBO-backed vertex/color drawing on a physical Vita.
-- [x] Verify EBO/index-buffer drawing on a physical Vita.
-- [x] Verify a continuously rotating perspective cube using VBO + EBO and depth testing on a physical Vita.
-- [x] Verify a procedural terrain grid with depth testing and vertex colors on a physical Vita.
-- [x] Load and draw the Oakvale ground mesh from an external FVT1 file on a physical Vita.
-- [x] Load and draw the Oakvale terrain's original albedo texture from an external FTX1 file on a physical Vita.
-- [ ] Verify controllable camera pan, orbit, pitch and zoom on a physical Vita.
+- [x] Verify basic client-array, depth, VBO and EBO drawing on a physical Vita.
+- [x] Verify a continuously rotating perspective cube on hardware.
+- [x] Verify a procedural terrain grid on hardware.
+- [x] Load the Oakvale ground mesh from an external FVT1 file.
+- [x] Load the Oakvale ground texture from an external FTX1 file.
+- [x] Verify the controllable camera on a physical Vita.
+- [ ] Load and draw the additional Oakvale rock mesh and texture on a physical Vita.
 - [ ] Add a loader for the small static scene format from Stage 3.
-- [ ] Render one static object from Oakvale.
+- [ ] Render a second static prop or building from Oakvale.
 
 ## Stage 5 — gameplay systems
 

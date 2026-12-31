@@ -12,19 +12,24 @@ Record the following for each test run:
 ## Confirmed on build 01.09 — 2026-12-31
 
 - [x] FVT1 terrain loader: 29,025 vertices, 172,032 indices, 57,344 triangles.
-- [x] FTX1 texture loader: 293 × 512 RGBA8 uploaded successfully.
+- [x] FTX1 terrain texture loader: 293 × 512 RGBA8 uploaded successfully.
 - [x] Textured Oakvale terrain visible in 3D on physical hardware.
 
-## Camera test — build 01.10
+## Confirmed on build 01.10 — 2026-12-31
 
-- [ ] VPK installs from VitaShell without an error.
-- [ ] App launches and the textured Oakvale terrain remains visible.
-- [ ] Left stick pans the camera focus across the terrain.
-- [ ] Right stick rotates the view and adjusts its pitch.
-- [ ] L2 zooms in and R2 zooms out.
-- [ ] D-pad up/down adjusts the focus height.
-- [ ] Triangle restores the default camera.
-- [ ] No major stutter, stuck input or loss of the texture while moving the camera.
+- [x] Controller-driven inspection camera works on the physical Vita.
+- [x] Left stick pans; right stick orbits and pitches.
+- [x] L2/R2 zoom; D-pad up/down adjusts focus height; Triangle resets.
+
+## Additional static object — build 01.11
+
+- [ ] VPK installs and launches with terrain + rock files present.
+- [ ] Terrain and original 293 × 512 texture remain visible.
+- [ ] Rock FVT1 loader: 186 vertices, 684 indices, 228 triangles.
+- [ ] Rock FTX1 texture loader: 512 × 512 RGBA8.
+- [ ] Rock appears at its original Oakvale position, resting on the terrain.
+- [ ] Square focuses the camera on the rock; Triangle restores the map view.
+- [ ] Camera controls still work and the scene remains stable.
 
 ## Results
 

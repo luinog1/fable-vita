@@ -17,7 +17,7 @@ static void write_log(const char *path, const char *message)
         return;
     }
 
-    log_file = fopen(path, "w");
+    log_file = fopen(path, "a");
     if (log_file == NULL) {
         return;
     }
