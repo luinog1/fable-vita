@@ -271,7 +271,7 @@ static void draw_part(const FvtScenePart *part,
     case FVT_ALPHA_MASK:
         glDisable(GL_BLEND);
         glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, part->alpha_cutoff);
+        glAlphaFunc(GL_GEQUAL, part->alpha_cutoff);
         glDepthMask(GL_TRUE);
         break;
     case FVT_ALPHA_BLEND:
