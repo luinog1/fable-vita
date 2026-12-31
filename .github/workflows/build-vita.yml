@@ -39,21 +39,33 @@ jobs:
               command -v arm-vita-eabi-gcc
               arm-vita-eabi-gcc --version | head -n 1
 
-              echo "=== Installing/verifying vitaGL ==="
+              echo "=== Installing vitaGL and its SDK dependencies ==="
               vdpm install vitaGL
+
+              echo "=== Rebuilding upstream vitaGL with splashscreen disabled ==="
+              git clone --depth 1 https://github.com/Rinnegatamante/vitaGL.git /tmp/vitaGL
+              make -C /tmp/vitaGL -j"$(nproc)" install NO_SPLASHSCREEN=1
+              test -s "$VITASDK/arm-vita-eabi/lib/libvitaGL.a"
+              test -s "$VITASDK/arm-vita-eabi/include/vitaGL.h"
 
               echo "=== Building Fable Vita ==="
               bash ./build.sh
 
               test -s build/fable_vita.vpk
-              echo "=== VPK generated ==="
-              ls -lh build/fable_vita.vpk
+              test -s build/fable_vita
+              cp build/fable_vita build/fable_vita.elf
+
+              echo "=== VPK and unstripped debug ELF generated ==="
+              ls -lh build/fable_vita.vpk build/fable_vita.elf
+              arm-vita-eabi-readelf -S build/fable_vita.elf | grep -E "debug_info|symtab" || true
             '
 
-      - name: Upload VPK artifact
+      - name: Upload VPK and debug ELF artifacts
         uses: actions/upload-artifact@v7
         with:
           name: fable-vita-vpk-${{ github.sha }}
-          path: build/fable_vita.vpk
+          path: |
+            build/fable_vita.vpk
+            build/fable_vita.elf
           if-no-files-found: error
           retention-days: 14
