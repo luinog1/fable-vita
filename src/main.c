@@ -8,7 +8,6 @@
 #include "fvt_texture.h"
 
 #define LOADER_LOG "ux0:data/FableVita_loader.log"
-
 #define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
 #define TERRAIN_SCALE 0.10f
 
@@ -30,44 +29,68 @@ typedef struct {
     GLfloat distance;
 } FvtCamera;
 
+/* A part is one FVT primitive paired with the texture of its glTF material. */
+typedef struct {
+    const char *mesh_path;
+    const char *texture_path;
+    FvtMesh mesh;
+    FvtTexture texture;
+} FvtScenePart;
+
 /*
- * Each static scene entry owns one FVT mesh and one FTX texture.
- * Positions are relative to the terrain's centered local coordinate system.
- * Add converted assets here; the loader and draw loop need no per-object code.
+ * A scene object can contain any number of independently textured parts.
+ * Every part belonging to one object is converted around the same world origin,
+ * so all of them share the same object transform on the Vita.
  */
 typedef struct {
     const char *name;
-    const char *mesh_path;
-    const char *texture_path;
     GLfloat x;
     GLfloat y;
     GLfloat z;
     uint32_t focus_button;
-    FvtMesh mesh;
-    FvtTexture texture;
+    GLfloat focus_distance;
+    FvtScenePart *parts;
+    size_t part_count;
 } FvtSceneObject;
+
+static FvtScenePart g_terrain_parts[] = {
+    {"ux0:data/StartOakValeWest_terrain.fvt",
+     "ux0:data/StartOakValeWest_terrain.ftx", {0}, {0}}
+};
+static FvtScenePart g_rock_parts[] = {
+    {"ux0:data/StartOakValeWest_rock.fvt",
+     "ux0:data/StartOakValeWest_rock.ftx", {0}, {0}}
+};
+static FvtScenePart g_bench_parts[] = {
+    {"ux0:data/StartOakValeWest_bench.fvt",
+     "ux0:data/StartOakValeWest_bench.ftx", {0}, {0}}
+};
+static FvtScenePart g_bridge_parts[] = {
+    {"ux0:data/StartOakValeWest_bridge_p0.fvt",
+     "ux0:data/StartOakValeWest_bridge_p0.ftx", {0}, {0}},
+    {"ux0:data/StartOakValeWest_bridge_p1.fvt",
+     "ux0:data/StartOakValeWest_bridge_p1.ftx", {0}, {0}}
+};
 
 static FvtSceneObject g_scene[] = {
     {
-        "Oakvale terrain",
-        "ux0:data/StartOakValeWest_terrain.fvt",
-        "ux0:data/StartOakValeWest_terrain.ftx",
-        0.0f, 0.0f, 0.0f, 0U,
-        {0}, {0}
+        "Oakvale terrain", 0.0f, 0.0f, 0.0f, 0U, 19.0f,
+        g_terrain_parts, sizeof(g_terrain_parts) / sizeof(g_terrain_parts[0])
     },
     {
-        "Oakvale rock",
-        "ux0:data/StartOakValeWest_rock.fvt",
-        "ux0:data/StartOakValeWest_rock.ftx",
-        -48.0585077f, -4.3792631f, 5.8594452f, SCE_CTRL_SQUARE,
-        {0}, {0}
+        "Oakvale rock", -48.0585077f, -4.3792631f, 5.8594452f,
+        SCE_CTRL_SQUARE, 4.8f,
+        g_rock_parts, sizeof(g_rock_parts) / sizeof(g_rock_parts[0])
     },
     {
-        "Oakvale bench",
-        "ux0:data/StartOakValeWest_bench.fvt",
-        "ux0:data/StartOakValeWest_bench.ftx",
-        15.7943438f, -12.4484792f, -20.8105115f, SCE_CTRL_CIRCLE,
-        {0}, {0}
+        "Oakvale bench", 15.7943438f, -12.4484792f, -20.8105115f,
+        SCE_CTRL_CIRCLE, 4.8f,
+        g_bench_parts, sizeof(g_bench_parts) / sizeof(g_bench_parts[0])
+    },
+    {
+        "Oakvale trader bridge", 23.5423642f, -4.1563283f, -36.7222434f,
+        SCE_CTRL_CROSS, 9.0f,
+        g_bridge_parts, sizeof(g_bridge_parts) / sizeof(g_bridge_parts[0])
     }
 };
 
@@ -107,7 +130,7 @@ static void camera_focus_object(FvtCamera *camera, const FvtSceneObject *object)
     camera->target_z = object->z;
     camera->yaw = 0.0f;
     camera->pitch = 42.0f;
-    camera->distance = 4.8f;
+    camera->distance = object->focus_distance;
 }
 
 static void camera_update(FvtCamera *camera,
@@ -153,7 +176,7 @@ static void camera_update(FvtCamera *camera,
     camera->target_y = clampf(camera->target_y, -22.6f, 22.6f);
     camera->target_z = clampf(camera->target_z, -112.0f, 112.0f);
     camera->pitch = clampf(camera->pitch, 18.0f, 78.0f);
-    camera->distance = clampf(camera->distance, 4.0f, 36.0f);
+    camera->distance = clampf(camera->distance, 4.0f, 48.0f);
 }
 
 static void reset_runtime_log(void)
@@ -182,24 +205,31 @@ static void show_load_error(void)
 static int load_scene(FvtSceneObject *scene, size_t scene_count)
 {
     size_t i;
+    size_t part_index;
     char message[160];
 
     for (i = 0; i < scene_count; ++i) {
-        if (fvt_mesh_load(&scene[i].mesh, scene[i].mesh_path, LOADER_LOG) != 0)
-            return -1;
-        if (fvt_texture_load(&scene[i].texture, scene[i].texture_path, LOADER_LOG) != 0)
-            return -1;
+        for (part_index = 0; part_index < scene[i].part_count; ++part_index) {
+            FvtScenePart *part = &scene[i].parts[part_index];
+            if (fvt_mesh_load(&part->mesh, part->mesh_path, LOADER_LOG) != 0)
+                return -1;
+            if (fvt_texture_load(&part->texture, part->texture_path, LOADER_LOG) != 0)
+                return -1;
+        }
 
-        snprintf(message, sizeof(message), "Scene: loaded %s.", scene[i].name);
+        snprintf(message, sizeof(message), "Scene: loaded %s (%lu parts).",
+                 scene[i].name, (unsigned long)scene[i].part_count);
         append_runtime_log(message);
     }
     return 0;
 }
 
-static void draw_mesh(const FvtSceneObject *object, const FvtCamera *camera)
+static void draw_part(const FvtScenePart *part,
+                      const FvtSceneObject *object,
+                      const FvtCamera *camera)
 {
-    const FvtMesh *mesh = &object->mesh;
-    const FvtTexture *texture = &object->texture;
+    const FvtMesh *mesh = &part->mesh;
+    const FvtTexture *texture = &part->texture;
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -226,8 +256,12 @@ static void draw_scene(const FvtSceneObject *scene,
                        const FvtCamera *camera)
 {
     size_t i;
-    for (i = 0; i < scene_count; ++i)
-        draw_mesh(&scene[i], camera);
+    size_t part_index;
+
+    for (i = 0; i < scene_count; ++i) {
+        for (part_index = 0; part_index < scene[i].part_count; ++part_index)
+            draw_part(&scene[i].parts[part_index], &scene[i], camera);
+    }
 }
 
 int main(void)
@@ -244,14 +278,13 @@ int main(void)
     glDepthFunc(GL_LESS);
     glDisable(GL_CULL_FACE);
 
-    /* All converted game data stays in ux0:data and is loaded from this manifest. */
     if (load_scene(g_scene, SCENE_OBJECT_COUNT) != 0)
         show_load_error();
 
     camera_reset(&camera);
     if (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG) < 0)
         append_runtime_log("Controller warning: analog sampling mode unavailable.");
-    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset; object focus buttons are listed in the scene table.");
+    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset; SQUARE rock; CIRCLE bench; CROSS trader bridge.");
 
     glClearColor(0.035f, 0.055f, 0.085f, 1.0f);
     glMatrixMode(GL_PROJECTION);

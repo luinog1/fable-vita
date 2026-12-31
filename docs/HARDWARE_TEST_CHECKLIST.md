@@ -29,21 +29,24 @@ Record the following for each test run:
 
 ## Confirmed on build 01.12 — 2026-12-31
 
-- [x] VPK installs and launches with terrain, rock and bench files present.
-- [x] Terrain and original 293 × 512 texture remain visible.
-- [x] Rock remains visible at its original Oakvale position.
 - [x] Bench FVT1 loader: 749 vertices, 2,028 indices, 676 triangles.
 - [x] Bench FTX1 texture: 512 × 256 RGBA8.
 - [x] Bench appears at its original Oakvale position.
-- [x] Square focuses the camera on the rock; Circle focuses on the bench; Triangle restores the map view.
-- [x] Left/right sticks, L2/R2 and D-pad controls still work.
 - [x] Three-object scene tested on physical hardware; user confirmed the bench is visible.
 
-## Build 01.13 — data-driven scene table
+## Confirmed on build 01.13 — 2026-12-31
 
-- [ ] VPK installs and launches with the three scene entries loaded by the generic loop.
-- [ ] Terrain, rock and bench remain visible in their original positions.
-- [ ] Square focuses the rock; Circle focuses the bench; Triangle restores the map view.
+- [x] Data-driven single-part scene table loads terrain, rock and bench.
+- [x] Generic scene loop physically tested; user confirmed it works.
+- [x] Square focuses rock; Circle focuses bench; Triangle resets.
+
+## Build 01.14 — multi-part scene object
+
+- [ ] VPK installs and launches with all five FVT/FTX pairs present.
+- [ ] Existing terrain, rock and bench remain visible.
+- [ ] Trader bridge primitive 0 (3,200 triangles) and primitive 1 (916 triangles) both appear.
+- [ ] Bridge's two materials align into one complete bridge at the original Oakvale location.
+- [ ] Cross focuses the bridge; Triangle restores the map view.
 - [ ] No major stutter, crash or texture loss.
 
 ## Results

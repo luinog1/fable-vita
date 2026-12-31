@@ -6,7 +6,7 @@ A native PlayStation Vita homebrew port research project for **Fable: The Lost C
 
 This repository is a clean-room Vita-side prototype. It does **not** contain the original game executable, game assets, extracted textures, sounds, models, or other proprietary content.
 
-> **Status: early 3D scene-rendering proof.** Build 01.13 loads a data-driven list of independently textured FVT1 scene objects. The Oakvale terrain, rock and wooden bench have all been confirmed together on physical PS Vita hardware in build 01.12. This is not yet a playable Fable port.
+> **Status: early 3D scene-rendering proof.** Build 01.14 introduces multi-part scene objects and adds the Oakvale trader bridge as two independently textured primitives sharing one object transform. The terrain, rock and wooden bench were confirmed together on physical PS Vita hardware in build 01.12; build 01.13's generic single-part scene table was also confirmed by the user. Bridge rendering in 01.14 still requires a physical Vita test.
 
 ## Current milestone
 
@@ -18,18 +18,22 @@ This repository is a clean-room Vita-side prototype. It does **not** contain the
 - [x] Convert and physically render one Oakvale rock instance with its own texture.
 - [x] Convert and physically render a wooden bench at its original scene position.
 - [x] Replace per-object loading/drawing code with a data-driven static scene table.
-- [ ] Physically verify build 01.13 still renders all three objects through the generic scene loop.
-- [ ] Expand conversion and rendering to multi-primitive, multi-material assets.
+- [x] Add a scene-object representation containing multiple independently textured parts.
+- [x] Convert both primitives/materials of the Oakvale trader bridge locally with a shared world-space origin.
+- [ ] Physically verify build 01.14 renders the bridge's two material parts aligned together with the existing scene.
+- [ ] Add alpha-mask/blend material handling and more complex object formats.
 
 ## Scene assets
 
-Build 01.13 currently expects six local files in `ux0:data`:
+Build 01.14 expects ten local files in `ux0:data`:
 
 - `StartOakValeWest_terrain.fvt` / `.ftx` — terrain geometry and base-colour texture.
 - `StartOakValeWest_rock.fvt` / `.ftx` — one static rock instance and texture.
 - `StartOakValeWest_bench.fvt` / `.ftx` — one static bench instance and texture.
+- `StartOakValeWest_bridge_p0.fvt` / `.ftx` — trader bridge primitive 0 and its material texture.
+- `StartOakValeWest_bridge_p1.fvt` / `.ftx` — trader bridge primitive 1 and its material texture.
 
-The manifest is the `g_scene[]` table in `src/main.c`. Each entry supplies a name, FVT path, FTX path, map-relative position and optional camera-focus button. Loading and drawing iterate over this table; adding another single-primitive object no longer requires another bespoke draw call.
+The scene manifest in `src/main.c` maps each object to one or more FVT/FTX pairs. Every primitive of a multi-part object is converted around the same world-space origin so the parts align when drawn with one object transform.
 
 All files are converted from the user's own local GLB on the Intel Mac and transferred to the Vita using VitaShell FTP. No extracted or converted game asset is stored in this repository or uploaded as a GitHub Actions artifact.
 
@@ -41,6 +45,7 @@ All files are converted from the user's own local GLB on the Intel Mac and trans
 - D-pad up / down: raise / lower the camera's focus point.
 - Square: focus the camera on the rock.
 - Circle: focus the camera on the bench.
+- Cross: focus the camera on the trader bridge.
 - Triangle: reset the camera to the map overview.
 
 The camera is an inspection/orbit camera, not a player character controller.
@@ -76,9 +81,9 @@ The first Fable map remains on the user's Mac:
 ~/FableData/exports/52879407306/StartOakValeWest.glb
 ```
 
-It contains 728 nodes, 156 mesh definitions, 135 embedded images and about 373,209 triangles across mesh instances. The terrain, rock and bench are converted only by private local workflows running on the user's Intel Mac.
+The export contains 728 nodes, 156 mesh definitions, 135 embedded images and about 373,209 triangles across mesh instances. The terrain, rock, bench and trader bridge are converted only by private local workflows running on the user's Intel Mac.
 
-The bench is `Things/node_285` / `MESH_OBJECT_TOWNBENCH_01`, primitive 0. Its center is placed relative to the terrain's FVT1 center using the local conversion metadata. The GLB and output FVT/FTX files are not uploaded to GitHub.
+The trader bridge is `Things/node_207` / `MESH_VILLAGE_TOWN_TRADERBRIDGE_01`, with two primitives and two base-colour materials. Both primitives share the object origin at world position `[3543.5423642, 18.4043979, -884.7222434]`; the scene transform is relative to the terrain center.
 
 ## Project boundaries
 
