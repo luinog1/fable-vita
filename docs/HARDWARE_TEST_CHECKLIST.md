@@ -9,16 +9,22 @@ Record the following for each test run:
 - VPK commit SHA:
 - Whether the decrypted `libshacccg.suprx` runtime module is installed:
 
-## 3D terrain prototype
+## Confirmed on build 01.09 — 2026-12-31
+
+- [x] FVT1 terrain loader: 29,025 vertices, 172,032 indices, 57,344 triangles.
+- [x] FTX1 texture loader: 293 × 512 RGBA8 uploaded successfully.
+- [x] Textured Oakvale terrain visible in 3D on physical hardware.
+
+## Camera test — build 01.10
 
 - [ ] VPK installs from VitaShell without an error.
-- [ ] Fable Vita appears in LiveArea and launches.
-- [ ] vitaGL initializes without a shader/runtime error.
-- [ ] A colored terrain surface is visible with perspective and depth.
-- [ ] D-pad left/right rotates the terrain.
-- [ ] D-pad up/down adjusts camera pitch.
-- [ ] START exits the application cleanly.
-- [ ] Repeated launches do not leave the display in a broken state.
+- [ ] App launches and the textured Oakvale terrain remains visible.
+- [ ] Left stick pans the camera focus across the terrain.
+- [ ] Right stick rotates the view and adjusts its pitch.
+- [ ] L2 zooms in and R2 zooms out.
+- [ ] D-pad up/down adjusts the focus height.
+- [ ] Triangle restores the default camera.
+- [ ] No major stutter, stuck input or loss of the texture while moving the camera.
 
 ## Results
 

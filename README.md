@@ -6,7 +6,7 @@ A native PlayStation Vita homebrew port research project for **Fable: The Lost C
 
 This repository is a clean-room Vita-side prototype. It does **not** contain the original game executable, game assets, extracted textures, sounds, models, or other proprietary content.
 
-> **Status: early 3D renderer proof.** The app now uses vitaGL to draw a small procedural terrain mesh with depth testing, vertex colors, VBOs and camera controls. It does not load the exported Oakvale GLB yet and is not a playable Fable port.
+> **Status: early 3D renderer proof.** The app loads a locally converted Oakvale terrain mesh (FVT1) and its base-color texture (FTX1), then renders them through vitaGL. Build 01.10 adds a controller-driven terrain inspection camera. This is not yet a playable Fable port.
 
 ## Current milestone
 
@@ -15,22 +15,22 @@ This repository is a clean-room Vita-side prototype. It does **not** contain the
 - [x] Build and physically test the initial diagnostic app on a PS Vita.
 - [x] Export the user's first Fable map locally with FableForge: `StartOakValeWest.glb`.
 - [x] Audit the local GLB structure: 728 nodes, 156 mesh definitions, 135 embedded images, no buffer-view range errors.
-- [x] Add the first vitaGL 3D rendering path and a synthetic terrain test mesh.
-- [ ] Build the new vitaGL VPK successfully.
-- [ ] Test the 3D terrain renderer on a physical PS Vita.
-- [ ] Convert and load a small part of the user's Oakvale export on the Vita.
+- [x] Convert the Oakvale terrain primitive to the local FVT1 mesh format.
+- [x] Export the Oakvale terrain base-color texture to local FTX1 RGBA8.
+- [x] Physically load and render the textured Oakvale terrain in 3D.
+- [ ] Verify the new movable camera on a physical Vita.
+- [ ] Add and render a static Oakvale object.
+- [ ] Expand the renderer to additional scene meshes and materials.
 
-## 3D renderer test
+## Textured terrain viewer controls
 
-The current app generates a 40×40-cell terrain patch at runtime (1,681 vertices and 3,200 triangles). It is synthetic test geometry, not extracted Fable content. Its purpose is to validate the GPU path before introducing the real map.
+- Left analog stick: pan the camera focus across the terrain.
+- Right analog stick: orbit left/right and adjust camera pitch.
+- L2 / R2: zoom in / out.
+- D-pad up / down: raise / lower the camera's focus point.
+- Triangle: reset the camera to its initial view.
 
-Controls:
-
-- D-pad left/right: rotate the terrain.
-- D-pad up/down: change the camera pitch.
-- START: exit.
-
-The renderer uses [vitaGL](https://github.com/Rinnegatamante/vitaGL), an OpenGL wrapper that translates supported calls to the Vita's SceGxm GPU. **vitaGL requires the decrypted `libshacccg.suprx` runtime module on the console.** Follow the extraction guide linked in the vitaGL README before testing this build if that module is not already installed.
+The camera is an inspection/orbit camera, not a player character controller. The real terrain mesh and texture are read from `ux0:data`; the game-derived files remain local to the user's own device and are not stored in this repository.
 
 ## Cloud build (GitHub Actions)
 
@@ -41,7 +41,7 @@ The workflow at [Build Vita VPK](.github/workflows/build-vita.yml) uses the offi
 3. In **Artifacts**, download `fable-vita-vpk-...`.
 4. Extract the ZIP; the `.vpk` is inside.
 
-Each artifact is retained for 14 days. The cloud build compiles and packages the app; testing the renderer still requires a physical PS Vita.
+Each artifact is retained for 14 days. The cloud build compiles and packages the VPK; testing the renderer still requires a physical PS Vita.
 
 ## Local build
 
@@ -68,7 +68,7 @@ The first Fable map has been exported from the user's own installation and remai
 
 The GLB is about 34.4 MB and contains 728 nodes, 156 mesh definitions, 301 primitives/materials, 135 embedded images and about 373,209 triangles across mesh instances. Its local inspection report is `StartOakValeWest.inspection.json` in the same folder.
 
-The GLB has **not** been included in this repository or uploaded as a GitHub Actions artifact. The next asset step is a host-side converter that produces a compact, Vita-friendly static scene format with reduced draw calls, textures and memory use.
+The FVT1 terrain file and FTX1 texture are created by local-only workflows and transferred to the Vita over VitaShell FTP. No game-derived asset is included in this repository or uploaded as a GitHub Actions artifact.
 
 ## Project boundaries
 
@@ -79,7 +79,7 @@ The GLB has **not** been included in this repository or uploaded as a GitHub Act
 
 ## Relationship to FableDecomp
 
-The PC reverse-engineering project is a research reference, not a dependency of this repository: [BuffJesus/FableDecomp](https://github.com/BuffJesus/FableDecomp). We will reuse public format knowledge and independently implement the Vita-facing runtime and converters. No retail game assets are copied into this repository.
+The PC reverse-engineering project is a research reference, not a dependency of this repository: [BuffJesus/FableDecomp](https://github.com/BuffJesus/FableDecomp). No retail game assets are copied into this repository.
 
 ## License
 

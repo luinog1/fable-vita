@@ -1,6 +1,8 @@
 #include <vitaGL.h>
+#include <psp2/ctrl.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "fvt_mesh.h"
 #include "fvt_texture.h"
@@ -10,6 +12,112 @@
 #define LOADER_LOG   "ux0:data/FableVita_loader.log"
 
 #define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
+
+#define CAMERA_DEFAULT_PITCH    45.0f
+#define CAMERA_DEFAULT_DISTANCE 19.0f
+#define CAMERA_FRAME_SECONDS    (1.0f / 60.0f)
+#define CAMERA_PAN_SPEED        42.0f
+#define CAMERA_ORBIT_SPEED      65.0f
+#define CAMERA_PITCH_SPEED      50.0f
+#define CAMERA_ZOOM_SPEED       8.0f
+#define CAMERA_FOCUS_Y_SPEED    18.0f
+
+typedef struct {
+    GLfloat target_x;
+    GLfloat target_y;
+    GLfloat target_z;
+    GLfloat yaw;
+    GLfloat pitch;
+    GLfloat distance;
+} FvtCamera;
+
+static GLfloat clampf(GLfloat value, GLfloat minimum, GLfloat maximum)
+{
+    if (value < minimum) {
+        return minimum;
+    }
+    if (value > maximum) {
+        return maximum;
+    }
+    return value;
+}
+
+static GLfloat stick_axis(uint8_t raw_value)
+{
+    const GLfloat deadzone = 0.18f;
+    GLfloat value = ((GLfloat)raw_value - 128.0f) / 127.0f;
+
+    if (value > -deadzone && value < deadzone) {
+        return 0.0f;
+    }
+    if (value > 0.0f) {
+        return (value - deadzone) / (1.0f - deadzone);
+    }
+    return (value + deadzone) / (1.0f - deadzone);
+}
+
+static void camera_reset(FvtCamera *camera)
+{
+    camera->target_x = 0.0f;
+    camera->target_y = 0.0f;
+    camera->target_z = 0.0f;
+    camera->yaw = 0.0f;
+    camera->pitch = CAMERA_DEFAULT_PITCH;
+    camera->distance = CAMERA_DEFAULT_DISTANCE;
+}
+
+static void camera_update(FvtCamera *camera, const SceCtrlData *pad)
+{
+    const GLfloat dt = CAMERA_FRAME_SECONDS;
+    const GLfloat left_x = stick_axis(pad->lx);
+    const GLfloat left_y = stick_axis(pad->ly);
+    const GLfloat right_x = stick_axis(pad->rx);
+    const GLfloat right_y = stick_axis(pad->ry);
+
+    if ((pad->buttons & SCE_CTRL_TRIANGLE) != 0U) {
+        camera_reset(camera);
+        return;
+    }
+
+    /* The FVT mesh is centered; pan the camera's focus across its local bounds. */
+    camera->target_x += left_x * CAMERA_PAN_SPEED * dt;
+    camera->target_z -= left_y * CAMERA_PAN_SPEED * dt;
+
+    camera->yaw += right_x * CAMERA_ORBIT_SPEED * dt;
+    camera->pitch -= right_y * CAMERA_PITCH_SPEED * dt;
+
+    if ((pad->buttons & SCE_CTRL_LTRIGGER) != 0U) {
+        camera->distance -= CAMERA_ZOOM_SPEED * dt;
+    }
+    if ((pad->buttons & SCE_CTRL_RTRIGGER) != 0U) {
+        camera->distance += CAMERA_ZOOM_SPEED * dt;
+    }
+
+    if ((pad->buttons & SCE_CTRL_UP) != 0U) {
+        camera->target_y += CAMERA_FOCUS_Y_SPEED * dt;
+    }
+    if ((pad->buttons & SCE_CTRL_DOWN) != 0U) {
+        camera->target_y -= CAMERA_FOCUS_Y_SPEED * dt;
+    }
+
+    camera->target_x = clampf(camera->target_x, -64.0f, 64.0f);
+    camera->target_y = clampf(camera->target_y, -22.6f, 22.6f);
+    camera->target_z = clampf(camera->target_z, -112.0f, 112.0f);
+    camera->pitch = clampf(camera->pitch, 18.0f, 78.0f);
+    camera->distance = clampf(camera->distance, 10.0f, 36.0f);
+}
+
+static void append_runtime_log(const char *message)
+{
+    FILE *log_file = fopen(LOADER_LOG, "a");
+
+    if (log_file == NULL) {
+        return;
+    }
+
+    fprintf(log_file, "%s\n", message);
+    fclose(log_file);
+}
 
 static void show_load_error(void)
 {
@@ -24,6 +132,8 @@ int main(void)
 {
     FvtMesh terrain;
     FvtTexture terrain_texture;
+    FvtCamera camera;
+    SceCtrlData pad;
 
     /* The return value is a display-resolution fallback flag, not init status. */
     (void)vglInit(0x800000);
@@ -46,6 +156,12 @@ int main(void)
     if (fvt_texture_load(&terrain_texture, TEXTURE_FILE, LOADER_LOG) != 0) {
         show_load_error();
     }
+
+    camera_reset(&camera);
+    if (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG) < 0) {
+        append_runtime_log("Controller warning: analog sampling mode unavailable.");
+    }
+    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset.");
 
     glClearColor(0.035f, 0.055f, 0.085f, 1.0f);
 
@@ -70,17 +186,24 @@ int main(void)
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, terrain.index_buffer);
 
     for (;;) {
+        if (sceCtrlPeekBufferPositive(0, &pad, 1) > 0) {
+            camera_update(&camera, &pad);
+        }
+
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         glMatrixMode(GL_MODELVIEW);
         glLoadIdentity();
-        glTranslatef(0.0f, -0.45f, -19.0f);
-        glRotatef(45.0f, 1.0f, 0.0f, 0.0f);
+        glTranslatef(0.0f, 0.0f, -camera.distance);
+        glRotatef(camera.pitch, 1.0f, 0.0f, 0.0f);
+        glRotatef(camera.yaw, 0.0f, 1.0f, 0.0f);
+        glTranslatef(-camera.target_x, -camera.target_y, -camera.target_z);
         glScalef(0.10f, 0.10f, 0.10f);
 
         glDrawElements(GL_TRIANGLES, terrain.index_count, GL_UNSIGNED_SHORT,
                        BUFFER_OFFSET(0));
-        vglSwapBuffers(GL_FALSE);
+        /* VSync keeps the fixed per-frame camera movement rate consistent. */
+        vglSwapBuffers(GL_TRUE);
     }
 
     return 0;

@@ -19,7 +19,7 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 
 set(VITA_APP_NAME "Fable Vita")
 set(VITA_TITLEID "FBLV00001")
-set(VITA_VERSION "01.09")
+set(VITA_VERSION "01.10")
 
 add_executable(${PROJECT_NAME}
     src/main.c
@@ -36,13 +36,13 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 )
 
 # vitaGL maps the OpenGL ES-style drawing calls to the Vita's SceGxm GPU.
-# Libraries follow the upstream vitaGL VBO sample link requirements.
-# Keep the link order aligned with the upstream vitaGL draw_elements sample.
+# SceCtrl provides analog-stick and button input.
 target_link_libraries(${PROJECT_NAME} PRIVATE
     vitaGL
     stdc++
     c
     SceCommonDialog_stub
+    SceCtrl_stub
     m
     SceGxm_stub
     SceDisplay_stub
