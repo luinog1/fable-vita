@@ -11,28 +11,30 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 - Identified missing Vita-facing systems: the game renderer, world streaming, animation runtime, collision/physics, entity lifecycle, AI and quest/gameplay integration.
 - Selected the PC TLC build as the primary research baseline.
 
-## Stage 2 — Vita runtime and first image (in progress)
+## Stage 2 — Vita runtime and first image (completed as a diagnostic milestone)
 
 - [x] Create a clean, independent repository.
 - [x] Add a VitaSDK CMake build and VPK packaging.
-- [x] Add a `libvita2d` image viewer and input loop.
-- [x] Load `ux0:data/fablevita/title.png` or show a diagnostic fallback screen.
-- [ ] Compile the VPK using the actual VitaSDK toolchain.
-- [ ] Install and smoke-test on a physical Vita.
-- [ ] Extract/convert one small title asset from the user's own PC installation, without committing it.
+- [x] Build and install the initial diagnostic viewer on a physical Vita.
+- [x] Confirm the app shell and controller/input loop.
 
-## Stage 3 — asset conversion
+## Stage 3 — asset conversion (first map export completed)
 
-- Read only the minimum required `.big` bank entries from a user-supplied Fable TLC installation.
-- Convert the title/front-end image to a Vita-friendly PNG or compact runtime texture format.
-- Record source entry IDs, dimensions, format, conversion settings and hashes in local logs; do not commit proprietary output.
-- Add repeatable host-side tests for decoder output and bounds handling.
+- [x] Build the FableForge CLI locally on the user's Intel Mac without uploading game files.
+- [x] Export `StartOakValeWest` from the user's own Fable TLC installation.
+- [x] Audit the GLB container and embedded resources locally.
+- [ ] Build a repeatable converter from the GLB subset into a compact Vita runtime format.
+- [ ] Add bounds, texture-dimension, material and geometry validation to the converter.
+- [ ] Keep all extracted and converted game content outside Git.
 
-## Stage 4 — 3D rendering proof
+## Stage 4 — 3D rendering proof (in progress)
 
-- Port/implement mesh and material readers for the specific Fable formats needed by one static scene.
-- Add a small SceGxm renderer (or a measured `vitaGL` route if it materially reduces implementation cost) with depth testing, vertex/index buffers, texture binding, camera transforms and basic lighting.
-- Target one static mesh and one small region before animated characters.
+- [x] Select vitaGL as the initial accelerated OpenGL route, using the VitaSDK package.
+- [x] Add a procedural terrain grid rendered with VBOs, depth testing and vertex colors.
+- [ ] Complete the VitaGL cloud build and fix any toolchain/linker issues.
+- [ ] Test the 3D renderer on a physical Vita; verify the required shader runtime is present.
+- [ ] Add a loader for the small static scene format from Stage 3.
+- [ ] Render the Oakvale ground mesh first, then one static object and one texture.
 
 ## Stage 5 — gameplay systems
 
