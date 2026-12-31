@@ -29,10 +29,13 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 
 ## Stage 4 — 3D rendering proof (in progress)
 
-- [x] Select vitaGL as the initial accelerated OpenGL route, using the VitaSDK package.
-- [x] Add a procedural terrain grid rendered with VBOs, depth testing and vertex colors.
-- [ ] Complete the VitaGL cloud build and fix any toolchain/linker issues.
-- [ ] Test the 3D renderer on a physical Vita; verify the required shader runtime is present.
+- [x] Select vitaGL as the initial accelerated OpenGL route.
+- [x] Build vitaGL in GitHub Actions with its startup splashscreen disabled and debug symbols retained.
+- [x] Verify basic client-array drawing on a physical Vita.
+- [x] Verify depth-buffer ordering on a physical Vita.
+- [x] Verify VBO-backed vertex/color drawing on a physical Vita.
+- [ ] Verify EBO/index-buffer drawing on a physical Vita.
+- [ ] Implement and validate a procedural terrain grid with depth testing and vertex colors.
 - [ ] Add a loader for the small static scene format from Stage 3.
 - [ ] Render the Oakvale ground mesh first, then one static object and one texture.
 
