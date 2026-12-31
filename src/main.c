@@ -20,6 +20,12 @@
 #define CAMERA_ZOOM_SPEED       8.0f
 #define CAMERA_FOCUS_Y_SPEED    18.0f
 
+typedef enum {
+    FVT_ALPHA_OPAQUE = 0,
+    FVT_ALPHA_MASK = 1,
+    FVT_ALPHA_BLEND = 2
+} FvtAlphaMode;
+
 typedef struct {
     GLfloat target_x;
     GLfloat target_y;
@@ -35,6 +41,8 @@ typedef struct {
     const char *texture_path;
     FvtMesh mesh;
     FvtTexture texture;
+    FvtAlphaMode alpha_mode;
+    GLfloat alpha_cutoff;
 } FvtScenePart;
 
 /*
@@ -55,21 +63,35 @@ typedef struct {
 
 static FvtScenePart g_terrain_parts[] = {
     {"ux0:data/StartOakValeWest_terrain.fvt",
-     "ux0:data/StartOakValeWest_terrain.ftx", {0}, {0}}
+     "ux0:data/StartOakValeWest_terrain.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f}
 };
 static FvtScenePart g_rock_parts[] = {
     {"ux0:data/StartOakValeWest_rock.fvt",
-     "ux0:data/StartOakValeWest_rock.ftx", {0}, {0}}
+     "ux0:data/StartOakValeWest_rock.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f}
 };
 static FvtScenePart g_bench_parts[] = {
     {"ux0:data/StartOakValeWest_bench.fvt",
-     "ux0:data/StartOakValeWest_bench.ftx", {0}, {0}}
+     "ux0:data/StartOakValeWest_bench.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f}
 };
 static FvtScenePart g_bridge_parts[] = {
     {"ux0:data/StartOakValeWest_bridge_p0.fvt",
-     "ux0:data/StartOakValeWest_bridge_p0.ftx", {0}, {0}},
+     "ux0:data/StartOakValeWest_bridge_p0.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f},
     {"ux0:data/StartOakValeWest_bridge_p1.fvt",
-     "ux0:data/StartOakValeWest_bridge_p1.ftx", {0}, {0}}
+     "ux0:data/StartOakValeWest_bridge_p1.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f}
+};
+static FvtScenePart g_house02_parts[] = {
+    {"ux0:data/StartOakValeWest_house02_p0.fvt",
+     "ux0:data/StartOakValeWest_house02_p0.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f},
+    {"ux0:data/StartOakValeWest_house02_p1.fvt",
+     "ux0:data/StartOakValeWest_house02_p1.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f},
+    {"ux0:data/StartOakValeWest_house02_p2.fvt",
+     "ux0:data/StartOakValeWest_house02_p2.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f},
+    {"ux0:data/StartOakValeWest_house02_p3.fvt",
+     "ux0:data/StartOakValeWest_house02_p3.ftx", {0}, {0}, FVT_ALPHA_OPAQUE, 0.5f},
+    {"ux0:data/StartOakValeWest_house02_p4.fvt",
+     "ux0:data/StartOakValeWest_house02_p4.ftx", {0}, {0}, FVT_ALPHA_MASK, 0.5f},
+    {"ux0:data/StartOakValeWest_house02_p5.fvt",
+     "ux0:data/StartOakValeWest_house02_p5.ftx", {0}, {0}, FVT_ALPHA_MASK, 0.5f}
 };
 
 static FvtSceneObject g_scene[] = {
@@ -91,6 +113,11 @@ static FvtSceneObject g_scene[] = {
         "Oakvale trader bridge", 23.5423642f, -4.1563283f, -36.7222434f,
         SCE_CTRL_CROSS, 9.0f,
         g_bridge_parts, sizeof(g_bridge_parts) / sizeof(g_bridge_parts[0])
+    },
+    {
+        "Oakvale house 02", -41.2300000f, -0.6507262f, -5.9750000f,
+        SCE_CTRL_START, 14.0f,
+        g_house02_parts, sizeof(g_house02_parts) / sizeof(g_house02_parts[0])
     }
 };
 
@@ -240,6 +267,27 @@ static void draw_part(const FvtScenePart *part,
     glTranslatef(object->x, object->y, object->z);
     glScalef(TERRAIN_SCALE, TERRAIN_SCALE, TERRAIN_SCALE);
 
+    switch (part->alpha_mode) {
+    case FVT_ALPHA_MASK:
+        glDisable(GL_BLEND);
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, part->alpha_cutoff);
+        glDepthMask(GL_TRUE);
+        break;
+    case FVT_ALPHA_BLEND:
+        glDisable(GL_ALPHA_TEST);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        break;
+    case FVT_ALPHA_OPAQUE:
+    default:
+        glDisable(GL_ALPHA_TEST);
+        glDisable(GL_BLEND);
+        glDepthMask(GL_TRUE);
+        break;
+    }
+
     glBindTexture(GL_TEXTURE_2D, texture->texture_id);
     glBindBuffer(GL_ARRAY_BUFFER, mesh->vertex_buffer);
     glVertexPointer(3, GL_FLOAT, sizeof(FvtVertex),
@@ -249,6 +297,11 @@ static void draw_part(const FvtScenePart *part,
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh->index_buffer);
     glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_SHORT,
                    BUFFER_OFFSET(0));
+
+    /* Do not leak material state into the next part of the static scene. */
+    glDepthMask(GL_TRUE);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_BLEND);
 }
 
 static void draw_scene(const FvtSceneObject *scene,
@@ -284,7 +337,7 @@ int main(void)
     camera_reset(&camera);
     if (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG) < 0)
         append_runtime_log("Controller warning: analog sampling mode unavailable.");
-    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset; SQUARE rock; CIRCLE bench; CROSS trader bridge.");
+    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset; SQUARE rock; CIRCLE bench; CROSS trader bridge; START house 02.");
 
     glClearColor(0.035f, 0.055f, 0.085f, 1.0f);
     glMatrixMode(GL_PROJECTION);
