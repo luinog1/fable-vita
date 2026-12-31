@@ -7,7 +7,7 @@ Record the following for each test run:
 - VitaSDK version used to build:
 - vitaGL package/version:
 - VPK commit SHA:
-- Whether the decrypted `libshacccg.suprx` runtime module is installed:
+- Whether the decrypted libshacccg.suprx runtime module is installed:
 
 ## Confirmed on build 01.09 — 2026-12-31
 
@@ -34,29 +34,31 @@ Record the following for each test run:
 - [x] Bench appears at its original Oakvale position.
 - [x] Three-object scene tested on physical hardware; user confirmed the bench is visible.
 
-## Confirmed on build 01.13 — 2026-12-31
-
-- [x] Data-driven single-part scene table loads terrain, rock and bench.
-- [x] Generic scene loop physically tested; user confirmed it works.
-- [x] Square focuses rock; Circle focuses bench; Triangle resets.
-
 ## Confirmed on build 01.14 — 2026-12-31
 
-- [x] VPK installs and launches with the ten local terrain, rock, bench and bridge FVT/FTX files.
-- [x] Existing terrain, rock and bench remain visible.
 - [x] Both trader bridge material parts appear aligned at the original Oakvale location.
-- [x] Cross focuses the bridge; Triangle restores the map view.
-- [x] User confirmed the complete scene works on physical hardware.
+- [x] Cross focused the bridge; Triangle restored the map view.
+- [x] User confirmed the complete bridge scene works on physical hardware.
 
-## Build 01.15 — Oakvale House 02 and alpha materials
+## Confirmed on build 01.15 — 2026-12-31
 
-- [ ] VPK installs and launches with all 22 local FVT/FTX files present.
-- [ ] Existing terrain, rock, bench and trader bridge remain visible.
-- [ ] House 02's six primitives (4,916 triangles total) appear aligned as one building.
-- [ ] The two `MASK` materials cut out transparent pixels rather than drawing rectangular texture backgrounds.
-- [ ] Start focuses House 02; Triangle restores the map view.
-- [ ] No major stutter, crash or texture loss.
+- [x] VPK installs and launches with all 22 local FVT/FTX files.
+- [x] Existing terrain, rock, bench and trader bridge remain visible.
+- [x] Oakvale House 02's six parts loaded and were visible when focused with Start.
+- [ ] Alpha-mask cutout edges visually confirmed separately.
+
+## Build 01.16 — first playable movement prototype
+
+- [ ] VPK installs and launches with the same 22 local FVT/FTX files.
+- [ ] Temporary avatar appears at the Oakvale start point.
+- [ ] Left stick moves the avatar in camera-relative directions.
+- [ ] Right stick orbits the follow camera.
+- [ ] Cross jumps; Square runs while held.
+- [ ] Avatar stays grounded on uneven terrain and lands after jumping.
+- [ ] Avatar cannot walk through the loaded rock, bench, bridge or house bounds.
+- [ ] Triangle respawns at the start point.
+- [ ] No major stutter, crash, missing scene asset or controller lock-up.
 
 ## Results
 
-Add date, device and observed results here. Do not mark the hardware stage complete based only on Vita3K or a host build.
+Add date, device, build commit and observed results here. Do not mark the gameplay stage complete based only on a host build or emulator.

@@ -1,8 +1,11 @@
 #include <vitaGL.h>
 #include <psp2/ctrl.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "fvt_mesh.h"
 #include "fvt_texture.h"
@@ -10,15 +13,19 @@
 #define LOADER_LOG "ux0:data/FableVita_loader.log"
 #define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
 #define TERRAIN_SCALE 0.10f
-
-#define CAMERA_DEFAULT_PITCH    45.0f
-#define CAMERA_DEFAULT_DISTANCE 19.0f
-#define CAMERA_FRAME_SECONDS    (1.0f / 60.0f)
-#define CAMERA_PAN_SPEED        42.0f
-#define CAMERA_ORBIT_SPEED      65.0f
-#define CAMERA_PITCH_SPEED      50.0f
-#define CAMERA_ZOOM_SPEED       8.0f
-#define CAMERA_FOCUS_Y_SPEED    18.0f
+#define FRAME_SECONDS (1.0f / 60.0f)
+#define PLAYER_RADIUS 1.8f
+#define PLAYER_HEIGHT 17.0f
+#define PLAYER_WALK_SPEED 27.0f
+#define PLAYER_RUN_SPEED 42.0f
+#define PLAYER_JUMP_SPEED 39.0f
+#define PLAYER_GRAVITY 78.0f
+#define CAMERA_ORBIT_SPEED 72.0f
+#define CAMERA_PITCH_SPEED 48.0f
+#define CAMERA_ZOOM_SPEED 12.0f
+#define CAMERA_FOLLOW_SMOOTH 0.16f
+#define PI_F 3.14159265358979323846f
+#define RAD_TO_DEG 57.29577951308232f
 
 typedef enum {
     FVT_ALPHA_OPAQUE = 0,
@@ -33,9 +40,21 @@ typedef struct {
     GLfloat yaw;
     GLfloat pitch;
     GLfloat distance;
+    GLfloat height;
 } FvtCamera;
 
-/* A part is one FVT primitive paired with the texture of its glTF material. */
+typedef struct {
+    GLfloat x;
+    GLfloat y;
+    GLfloat z;
+    GLfloat yaw;
+    GLfloat vertical_velocity;
+    GLfloat walk_phase;
+    uint32_t previous_buttons;
+    int grounded;
+    int moving;
+} FvtPlayer;
+
 typedef struct {
     const char *mesh_path;
     const char *texture_path;
@@ -45,21 +64,27 @@ typedef struct {
     GLfloat alpha_cutoff;
 } FvtScenePart;
 
-/*
- * A scene object can contain any number of independently textured parts.
- * Every part belonging to one object is converted around the same world origin,
- * so all of them share the same object transform on the Vita.
- */
 typedef struct {
     const char *name;
     GLfloat x;
     GLfloat y;
     GLfloat z;
-    uint32_t focus_button;
-    GLfloat focus_distance;
     FvtScenePart *parts;
     size_t part_count;
 } FvtSceneObject;
+
+typedef struct {
+    GLfloat *x_coords;
+    GLfloat *z_coords;
+    GLfloat *heights;
+    size_t columns;
+    size_t rows;
+    GLfloat min_x;
+    GLfloat max_x;
+    GLfloat min_z;
+    GLfloat max_z;
+    int ready;
+} FvtHeightField;
 
 static FvtScenePart g_terrain_parts[] = {
     {"ux0:data/StartOakValeWest_terrain.fvt",
@@ -95,33 +120,45 @@ static FvtScenePart g_house02_parts[] = {
 };
 
 static FvtSceneObject g_scene[] = {
-    {
-        "Oakvale terrain", 0.0f, 0.0f, 0.0f, 0U, 19.0f,
-        g_terrain_parts, sizeof(g_terrain_parts) / sizeof(g_terrain_parts[0])
-    },
-    {
-        "Oakvale rock", -48.0585077f, -4.3792631f, 5.8594452f,
-        SCE_CTRL_SQUARE, 4.8f,
-        g_rock_parts, sizeof(g_rock_parts) / sizeof(g_rock_parts[0])
-    },
-    {
-        "Oakvale bench", 15.7943438f, -12.4484792f, -20.8105115f,
-        SCE_CTRL_CIRCLE, 4.8f,
-        g_bench_parts, sizeof(g_bench_parts) / sizeof(g_bench_parts[0])
-    },
-    {
-        "Oakvale trader bridge", 23.5423642f, -4.1563283f, -36.7222434f,
-        SCE_CTRL_CROSS, 9.0f,
-        g_bridge_parts, sizeof(g_bridge_parts) / sizeof(g_bridge_parts[0])
-    },
-    {
-        "Oakvale house 02", -41.2300000f, -0.6507262f, -5.9750000f,
-        SCE_CTRL_START, 14.0f,
-        g_house02_parts, sizeof(g_house02_parts) / sizeof(g_house02_parts[0])
-    }
+    {"Oakvale terrain", 0.0f, 0.0f, 0.0f,
+     g_terrain_parts, sizeof(g_terrain_parts) / sizeof(g_terrain_parts[0])},
+    {"Oakvale rock", -48.0585077f, -4.3792631f, 5.8594452f,
+     g_rock_parts, sizeof(g_rock_parts) / sizeof(g_rock_parts[0])},
+    {"Oakvale bench", 15.7943438f, -12.4484792f, -20.8105115f,
+     g_bench_parts, sizeof(g_bench_parts) / sizeof(g_bench_parts[0])},
+    {"Oakvale trader bridge", 23.5423642f, -4.1563283f, -36.7222434f,
+     g_bridge_parts, sizeof(g_bridge_parts) / sizeof(g_bridge_parts[0])},
+    {"Oakvale house 02", -41.2300000f, -0.6507262f, -5.9750000f,
+     g_house02_parts, sizeof(g_house02_parts) / sizeof(g_house02_parts[0])}
 };
 
 #define SCENE_OBJECT_COUNT (sizeof(g_scene) / sizeof(g_scene[0]))
+
+static FvtHeightField g_height_field = {
+    NULL, NULL, NULL, 0U, 0U, -64.0f, 64.0f, -112.0f, 112.0f, 0
+};
+static GLuint g_player_cube_vbo;
+static GLuint g_player_cube_ebo;
+
+static const GLfloat g_player_cube_vertices[] = {
+    -0.5f, -0.5f, -0.5f,
+     0.5f, -0.5f, -0.5f,
+     0.5f,  0.5f, -0.5f,
+    -0.5f,  0.5f, -0.5f,
+    -0.5f, -0.5f,  0.5f,
+     0.5f, -0.5f,  0.5f,
+     0.5f,  0.5f,  0.5f,
+    -0.5f,  0.5f,  0.5f
+};
+
+static const uint16_t g_player_cube_indices[] = {
+    0, 2, 1, 0, 3, 2,
+    4, 5, 6, 4, 6, 7,
+    0, 1, 5, 0, 5, 4,
+    3, 7, 6, 3, 6, 2,
+    1, 2, 6, 1, 6, 5,
+    0, 4, 7, 0, 7, 3
+};
 
 static GLfloat clampf(GLfloat value, GLfloat minimum, GLfloat maximum)
 {
@@ -140,72 +177,6 @@ static GLfloat stick_axis(uint8_t raw_value)
     return (value + deadzone) / (1.0f - deadzone);
 }
 
-static void camera_reset(FvtCamera *camera)
-{
-    camera->target_x = 0.0f;
-    camera->target_y = 0.0f;
-    camera->target_z = 0.0f;
-    camera->yaw = 0.0f;
-    camera->pitch = CAMERA_DEFAULT_PITCH;
-    camera->distance = CAMERA_DEFAULT_DISTANCE;
-}
-
-static void camera_focus_object(FvtCamera *camera, const FvtSceneObject *object)
-{
-    camera->target_x = object->x;
-    camera->target_y = object->y;
-    camera->target_z = object->z;
-    camera->yaw = 0.0f;
-    camera->pitch = 42.0f;
-    camera->distance = object->focus_distance;
-}
-
-static void camera_update(FvtCamera *camera,
-                          const SceCtrlData *pad,
-                          const FvtSceneObject *scene,
-                          size_t scene_count)
-{
-    const GLfloat dt = CAMERA_FRAME_SECONDS;
-    const GLfloat left_x = stick_axis(pad->lx);
-    const GLfloat left_y = stick_axis(pad->ly);
-    const GLfloat right_x = stick_axis(pad->rx);
-    const GLfloat right_y = stick_axis(pad->ry);
-    size_t i;
-
-    if ((pad->buttons & SCE_CTRL_TRIANGLE) != 0U) {
-        camera_reset(camera);
-        return;
-    }
-
-    for (i = 0; i < scene_count; ++i) {
-        if (scene[i].focus_button != 0U &&
-            (pad->buttons & scene[i].focus_button) != 0U) {
-            camera_focus_object(camera, &scene[i]);
-            return;
-        }
-    }
-
-    camera->target_x += left_x * CAMERA_PAN_SPEED * dt;
-    camera->target_z -= left_y * CAMERA_PAN_SPEED * dt;
-    camera->yaw += right_x * CAMERA_ORBIT_SPEED * dt;
-    camera->pitch -= right_y * CAMERA_PITCH_SPEED * dt;
-
-    if ((pad->buttons & SCE_CTRL_LTRIGGER) != 0U)
-        camera->distance -= CAMERA_ZOOM_SPEED * dt;
-    if ((pad->buttons & SCE_CTRL_RTRIGGER) != 0U)
-        camera->distance += CAMERA_ZOOM_SPEED * dt;
-    if ((pad->buttons & SCE_CTRL_UP) != 0U)
-        camera->target_y += CAMERA_FOCUS_Y_SPEED * dt;
-    if ((pad->buttons & SCE_CTRL_DOWN) != 0U)
-        camera->target_y -= CAMERA_FOCUS_Y_SPEED * dt;
-
-    camera->target_x = clampf(camera->target_x, -64.0f, 64.0f);
-    camera->target_y = clampf(camera->target_y, -22.6f, 22.6f);
-    camera->target_z = clampf(camera->target_z, -112.0f, 112.0f);
-    camera->pitch = clampf(camera->pitch, 18.0f, 78.0f);
-    camera->distance = clampf(camera->distance, 4.0f, 48.0f);
-}
-
 static void reset_runtime_log(void)
 {
     FILE *log_file = fopen(LOADER_LOG, "w");
@@ -220,13 +191,285 @@ static void append_runtime_log(const char *message)
     fclose(log_file);
 }
 
-static void show_load_error(void)
+static int compare_float_values(const void *left, const void *right)
 {
-    glClearColor(0.42f, 0.025f, 0.035f, 1.0f);
-    for (;;) {
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        vglSwapBuffers(GL_FALSE);
+    const GLfloat a = *(const GLfloat *)left;
+    const GLfloat b = *(const GLfloat *)right;
+    return (a > b) - (a < b);
+}
+
+static size_t compact_unique_coordinates(GLfloat *values, size_t count)
+{
+    size_t read_index;
+    size_t write_index = 0U;
+
+    qsort(values, count, sizeof(GLfloat), compare_float_values);
+    for (read_index = 0U; read_index < count; ++read_index) {
+        if (write_index == 0U ||
+            fabsf(values[read_index] - values[write_index - 1U]) > 0.001f) {
+            values[write_index++] = values[read_index];
+        }
     }
+    return write_index;
+}
+
+static int find_coordinate_index(const GLfloat *values,
+                                 size_t count,
+                                 GLfloat target,
+                                 size_t *index_out)
+{
+    size_t low = 0U;
+    size_t high = count;
+    size_t candidate;
+
+    while (low < high) {
+        size_t middle = low + (high - low) / 2U;
+        if (values[middle] < target)
+            low = middle + 1U;
+        else
+            high = middle;
+    }
+
+    candidate = (low < count) ? low : (count - 1U);
+    if (candidate > 0U &&
+        fabsf(values[candidate - 1U] - target) <
+        fabsf(values[candidate] - target)) {
+        --candidate;
+    }
+
+    if (fabsf(values[candidate] - target) > 0.001f)
+        return -1;
+
+    *index_out = candidate;
+    return 0;
+}
+
+/* Build a compact height table from the regular Oakvale ground grid. */
+static int height_field_load(FvtHeightField *field, const char *path)
+{
+    FILE *file = NULL;
+    FvtHeader header;
+    FvtVertex *vertices = NULL;
+    GLfloat *x_values = NULL;
+    GLfloat *z_values = NULL;
+    GLfloat *height_values = NULL;
+    uint32_t vertex_index;
+    size_t columns;
+    size_t rows;
+    uint64_t expected_size;
+    long file_size;
+    char message[192];
+
+    if (field == NULL || path == NULL)
+        return -1;
+
+    field->ready = 0;
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        append_runtime_log("Height field: terrain file could not be opened; using flat fallback.");
+        return -1;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0 ||
+        (file_size = ftell(file)) < 0 ||
+        fseek(file, 0, SEEK_SET) != 0 ||
+        fread(&header, sizeof(header), 1U, file) != 1U) {
+        append_runtime_log("Height field: unable to read terrain header; using flat fallback.");
+        goto fail;
+    }
+
+    field->min_x = header.bounds_min[0];
+    field->max_x = header.bounds_max[0];
+    field->min_z = header.bounds_min[2];
+    field->max_z = header.bounds_max[2];
+
+    if (memcmp(header.magic, "FVT1", 4U) != 0 ||
+        header.version != 1U ||
+        header.header_size != sizeof(FvtHeader) ||
+        header.vertex_stride != sizeof(FvtVertex) ||
+        header.vertex_count < 4U ||
+        header.vertex_count > 65535U ||
+        header.index_count == 0U ||
+        header.index_size != sizeof(uint16_t)) {
+        append_runtime_log("Height field: unsupported terrain layout; using flat fallback.");
+        goto fail;
+    }
+
+    expected_size = (uint64_t)sizeof(FvtHeader)
+                  + (uint64_t)header.vertex_count * sizeof(FvtVertex)
+                  + (uint64_t)header.index_count * sizeof(uint16_t);
+    if (expected_size != (uint64_t)file_size) {
+        append_runtime_log("Height field: terrain file size mismatch; using flat fallback.");
+        goto fail;
+    }
+
+    vertices = (FvtVertex *)malloc((size_t)header.vertex_count * sizeof(FvtVertex));
+    x_values = (GLfloat *)malloc((size_t)header.vertex_count * sizeof(GLfloat));
+    z_values = (GLfloat *)malloc((size_t)header.vertex_count * sizeof(GLfloat));
+    if (vertices == NULL || x_values == NULL || z_values == NULL) {
+        append_runtime_log("Height field: insufficient memory; using flat fallback.");
+        goto fail;
+    }
+
+    if (fread(vertices, sizeof(FvtVertex), header.vertex_count, file) != header.vertex_count) {
+        append_runtime_log("Height field: truncated vertex array; using flat fallback.");
+        goto fail;
+    }
+
+    for (vertex_index = 0U; vertex_index < header.vertex_count; ++vertex_index) {
+        if (!isfinite(vertices[vertex_index].position[0]) ||
+            !isfinite(vertices[vertex_index].position[1]) ||
+            !isfinite(vertices[vertex_index].position[2])) {
+            append_runtime_log("Height field: non-finite terrain vertex; using flat fallback.");
+            goto fail;
+        }
+        x_values[vertex_index] = vertices[vertex_index].position[0];
+        z_values[vertex_index] = vertices[vertex_index].position[2];
+    }
+
+    columns = compact_unique_coordinates(x_values, header.vertex_count);
+    rows = compact_unique_coordinates(z_values, header.vertex_count);
+    if (columns < 2U || rows < 2U ||
+        columns * rows != (size_t)header.vertex_count) {
+        append_runtime_log("Height field: terrain is not a one-vertex-per-grid-cell mesh; using flat fallback.");
+        goto fail;
+    }
+
+    height_values = (GLfloat *)malloc(columns * rows * sizeof(GLfloat));
+    if (height_values == NULL) {
+        append_runtime_log("Height field: insufficient memory for height grid; using flat fallback.");
+        goto fail;
+    }
+    for (size_t i = 0U; i < columns * rows; ++i)
+        height_values[i] = NAN;
+
+    for (vertex_index = 0U; vertex_index < header.vertex_count; ++vertex_index) {
+        size_t column_index;
+        size_t row_index;
+        size_t grid_index;
+
+        if (find_coordinate_index(x_values, columns,
+                                  vertices[vertex_index].position[0],
+                                  &column_index) != 0 ||
+            find_coordinate_index(z_values, rows,
+                                  vertices[vertex_index].position[2],
+                                  &row_index) != 0) {
+            append_runtime_log("Height field: terrain grid coordinate lookup failed; using flat fallback.");
+            goto fail;
+        }
+
+        grid_index = row_index * columns + column_index;
+        if (isfinite(height_values[grid_index])) {
+            append_runtime_log("Height field: duplicate X/Z grid coordinate; using flat fallback.");
+            goto fail;
+        }
+        height_values[grid_index] = vertices[vertex_index].position[1];
+    }
+
+    for (size_t i = 0U; i < columns * rows; ++i) {
+        if (!isfinite(height_values[i])) {
+            append_runtime_log("Height field: incomplete grid; using flat fallback.");
+            goto fail;
+        }
+    }
+
+    field->x_coords = x_values;
+    field->z_coords = z_values;
+    field->heights = height_values;
+    field->columns = columns;
+    field->rows = rows;
+    field->min_x = x_values[0];
+    field->max_x = x_values[columns - 1U];
+    field->min_z = z_values[0];
+    field->max_z = z_values[rows - 1U];
+    field->ready = 1;
+
+    snprintf(message, sizeof(message),
+             "Height field: OK; grid=%lux%lu; vertices=%lu.",
+             (unsigned long)columns, (unsigned long)rows,
+             (unsigned long)header.vertex_count);
+    append_runtime_log(message);
+
+    free(vertices);
+    fclose(file);
+    return 0;
+
+fail:
+    if (file != NULL) fclose(file);
+    free(vertices);
+    free(x_values);
+    free(z_values);
+    free(height_values);
+    return -1;
+}
+
+static int height_field_sample(const FvtHeightField *field,
+                               GLfloat x,
+                               GLfloat z,
+                               GLfloat *height_out)
+{
+    size_t column;
+    size_t row;
+    GLfloat u;
+    GLfloat v;
+    GLfloat h00;
+    GLfloat h10;
+    GLfloat h01;
+    GLfloat h11;
+
+    if (field == NULL || height_out == NULL)
+        return 0;
+
+    if (x < field->min_x || x > field->max_x ||
+        z < field->min_z || z > field->max_z)
+        return 0;
+
+    if (!field->ready) {
+        *height_out = 0.0f;
+        return 1;
+    }
+
+    if (x >= field->x_coords[field->columns - 1U])
+        column = field->columns - 2U;
+    else {
+        size_t low = 0U;
+        size_t high = field->columns - 1U;
+        while (low + 1U < high) {
+            size_t middle = low + (high - low) / 2U;
+            if (field->x_coords[middle] <= x) low = middle;
+            else high = middle;
+        }
+        column = low;
+    }
+
+    if (z >= field->z_coords[field->rows - 1U])
+        row = field->rows - 2U;
+    else {
+        size_t low = 0U;
+        size_t high = field->rows - 1U;
+        while (low + 1U < high) {
+            size_t middle = low + (high - low) / 2U;
+            if (field->z_coords[middle] <= z) low = middle;
+            else high = middle;
+        }
+        row = low;
+    }
+
+    u = (x - field->x_coords[column]) /
+        (field->x_coords[column + 1U] - field->x_coords[column]);
+    v = (z - field->z_coords[row]) /
+        (field->z_coords[row + 1U] - field->z_coords[row]);
+
+    h00 = field->heights[row * field->columns + column];
+    h10 = field->heights[row * field->columns + column + 1U];
+    h01 = field->heights[(row + 1U) * field->columns + column];
+    h11 = field->heights[(row + 1U) * field->columns + column + 1U];
+
+    *height_out = (h00 * (1.0f - u) * (1.0f - v)) +
+                  (h10 * u * (1.0f - v)) +
+                  (h01 * (1.0f - u) * v) +
+                  (h11 * u * v);
+    return 1;
 }
 
 static int load_scene(FvtSceneObject *scene, size_t scene_count)
@@ -235,8 +478,8 @@ static int load_scene(FvtSceneObject *scene, size_t scene_count)
     size_t part_index;
     char message[160];
 
-    for (i = 0; i < scene_count; ++i) {
-        for (part_index = 0; part_index < scene[i].part_count; ++part_index) {
+    for (i = 0U; i < scene_count; ++i) {
+        for (part_index = 0U; part_index < scene[i].part_count; ++part_index) {
             FvtScenePart *part = &scene[i].parts[part_index];
             if (fvt_mesh_load(&part->mesh, part->mesh_path, LOADER_LOG) != 0)
                 return -1;
@@ -251,6 +494,35 @@ static int load_scene(FvtSceneObject *scene, size_t scene_count)
     return 0;
 }
 
+static int player_cube_create(void)
+{
+    glGenBuffers(1, &g_player_cube_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, g_player_cube_vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(g_player_cube_vertices),
+                 g_player_cube_vertices, GL_STATIC_DRAW);
+
+    glGenBuffers(1, &g_player_cube_ebo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_player_cube_ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)sizeof(g_player_cube_indices),
+                 g_player_cube_indices, GL_STATIC_DRAW);
+
+    if (g_player_cube_vbo == 0U || g_player_cube_ebo == 0U) {
+        append_runtime_log("Player mesh: unable to create cube buffers.");
+        return -1;
+    }
+    return 0;
+}
+
+static void camera_apply_view(const FvtCamera *camera)
+{
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glTranslatef(0.0f, 0.0f, -camera->distance);
+    glRotatef(camera->pitch, 1.0f, 0.0f, 0.0f);
+    glRotatef(camera->yaw, 0.0f, 1.0f, 0.0f);
+    glTranslatef(-camera->target_x, -camera->target_y, -camera->target_z);
+}
+
 static void draw_part(const FvtScenePart *part,
                       const FvtSceneObject *object,
                       const FvtCamera *camera)
@@ -258,12 +530,7 @@ static void draw_part(const FvtScenePart *part,
     const FvtMesh *mesh = &part->mesh;
     const FvtTexture *texture = &part->texture;
 
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
-    glTranslatef(0.0f, 0.0f, -camera->distance);
-    glRotatef(camera->pitch, 1.0f, 0.0f, 0.0f);
-    glRotatef(camera->yaw, 0.0f, 1.0f, 0.0f);
-    glTranslatef(-camera->target_x, -camera->target_y, -camera->target_z);
+    camera_apply_view(camera);
     glTranslatef(object->x, object->y, object->z);
     glScalef(TERRAIN_SCALE, TERRAIN_SCALE, TERRAIN_SCALE);
 
@@ -298,7 +565,6 @@ static void draw_part(const FvtScenePart *part,
     glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_SHORT,
                    BUFFER_OFFSET(0));
 
-    /* Do not leak material state into the next part of the static scene. */
     glDepthMask(GL_TRUE);
     glDisable(GL_ALPHA_TEST);
     glDisable(GL_BLEND);
@@ -311,15 +577,281 @@ static void draw_scene(const FvtSceneObject *scene,
     size_t i;
     size_t part_index;
 
-    for (i = 0; i < scene_count; ++i) {
-        for (part_index = 0; part_index < scene[i].part_count; ++part_index)
+    for (i = 0U; i < scene_count; ++i) {
+        for (part_index = 0U; part_index < scene[i].part_count; ++part_index)
             draw_part(&scene[i].parts[part_index], &scene[i], camera);
+    }
+}
+
+static int player_collides_at(const FvtSceneObject *scene,
+                              size_t scene_count,
+                              GLfloat x,
+                              GLfloat y,
+                              GLfloat z)
+{
+    size_t object_index;
+    const GLfloat radius_squared = PLAYER_RADIUS * PLAYER_RADIUS;
+
+    for (object_index = 1U; object_index < scene_count; ++object_index) {
+        const FvtSceneObject *object = &scene[object_index];
+        size_t part_index;
+
+        for (part_index = 0U; part_index < object->part_count; ++part_index) {
+            const FvtHeader *bounds = &object->parts[part_index].mesh.header;
+            const GLfloat min_x = object->x + bounds->bounds_min[0];
+            const GLfloat max_x = object->x + bounds->bounds_max[0];
+            const GLfloat min_y = object->y + bounds->bounds_min[1];
+            const GLfloat max_y = object->y + bounds->bounds_max[1];
+            const GLfloat min_z = object->z + bounds->bounds_min[2];
+            const GLfloat max_z = object->z + bounds->bounds_max[2];
+            const GLfloat nearest_x = clampf(x, min_x, max_x);
+            const GLfloat nearest_z = clampf(z, min_z, max_z);
+            const GLfloat dx = x - nearest_x;
+            const GLfloat dz = z - nearest_z;
+
+            if (y + PLAYER_HEIGHT < min_y || y > max_y)
+                continue;
+            if ((dx * dx + dz * dz) < radius_squared)
+                return 1;
+        }
+    }
+    return 0;
+}
+
+static void player_reset(FvtPlayer *player)
+{
+    GLfloat ground_height = 0.0f;
+
+    memset(player, 0, sizeof(*player));
+    player->x = 0.0f;
+    player->z = 0.0f;
+    if (height_field_sample(&g_height_field, player->x, player->z,
+                            &ground_height)) {
+        player->y = ground_height;
+        player->grounded = 1;
+    }
+    player->yaw = 0.0f;
+    append_runtime_log("Player: respawned at the Oakvale start point.");
+}
+
+static int player_update(FvtPlayer *player,
+                         const FvtCamera *camera,
+                         const FvtSceneObject *scene,
+                         size_t scene_count,
+                         const SceCtrlData *pad)
+{
+    const GLfloat dt = FRAME_SECONDS;
+    const uint32_t pressed = pad->buttons & ~player->previous_buttons;
+    GLfloat input_x = stick_axis(pad->lx);
+    GLfloat input_forward = -stick_axis(pad->ly);
+    GLfloat input_length = sqrtf(input_x * input_x +
+                                 input_forward * input_forward);
+    GLfloat move_x = 0.0f;
+    GLfloat move_z = 0.0f;
+    GLfloat ground_height = player->y;
+    GLfloat speed = PLAYER_WALK_SPEED;
+    int on_ground;
+
+    if ((pressed & SCE_CTRL_TRIANGLE) != 0U) {
+        player_reset(player);
+        player->previous_buttons = pad->buttons;
+        return 1;
+    }
+
+    if (input_length > 1.0f) {
+        input_x /= input_length;
+        input_forward /= input_length;
+    }
+
+    if (input_length > 0.01f) {
+        const GLfloat yaw_radians = camera->yaw * (PI_F / 180.0f);
+        const GLfloat sine_yaw = sinf(yaw_radians);
+        const GLfloat cosine_yaw = cosf(yaw_radians);
+
+        move_x = sine_yaw * input_forward + cosine_yaw * input_x;
+        move_z = -cosine_yaw * input_forward + sine_yaw * input_x;
+        player->yaw = -atan2f(move_x, -move_z) * RAD_TO_DEG;
+        player->moving = 1;
+        player->walk_phase += dt * (((pad->buttons & SCE_CTRL_SQUARE) != 0U) ? 11.0f : 8.0f);
+        if (player->walk_phase > (2.0f * PI_F))
+            player->walk_phase -= 2.0f * PI_F;
+        if ((pad->buttons & SCE_CTRL_SQUARE) != 0U)
+            speed = PLAYER_RUN_SPEED;
+    } else {
+        player->moving = 0;
+    }
+
+    if (input_length > 0.01f) {
+        GLfloat next_x = player->x + move_x * speed * dt;
+        GLfloat candidate_ground;
+
+        if (height_field_sample(&g_height_field, next_x, player->z,
+                                &candidate_ground) &&
+            !player_collides_at(scene, scene_count, next_x,
+                                player->y, player->z)) {
+            player->x = next_x;
+        }
+
+        {
+            GLfloat next_z = player->z + move_z * speed * dt;
+            if (height_field_sample(&g_height_field, player->x, next_z,
+                                    &candidate_ground) &&
+                !player_collides_at(scene, scene_count, player->x,
+                                    player->y, next_z)) {
+                player->z = next_z;
+            }
+        }
+    }
+
+    if (!height_field_sample(&g_height_field, player->x, player->z,
+                             &ground_height))
+        ground_height = player->y;
+
+    on_ground = (player->y <= ground_height + 0.25f &&
+                 player->vertical_velocity <= 0.0f);
+
+    if ((pressed & SCE_CTRL_CROSS) != 0U && on_ground) {
+        player->vertical_velocity = PLAYER_JUMP_SPEED;
+        on_ground = 0;
+    }
+
+    if (!on_ground) {
+        player->vertical_velocity -= PLAYER_GRAVITY * dt;
+        player->y += player->vertical_velocity * dt;
+        if (player->y <= ground_height) {
+            player->y = ground_height;
+            player->vertical_velocity = 0.0f;
+            on_ground = 1;
+        }
+    } else {
+        player->y = ground_height;
+        player->vertical_velocity = 0.0f;
+    }
+
+    player->grounded = on_ground;
+    player->previous_buttons = pad->buttons;
+    return 0;
+}
+
+static void camera_reset(FvtCamera *camera, const FvtPlayer *player)
+{
+    camera->target_x = player->x;
+    camera->target_y = player->y + 8.0f;
+    camera->target_z = player->z;
+    camera->yaw = 0.0f;
+    camera->pitch = 20.0f;
+    camera->distance = 34.0f;
+    camera->height = 8.0f;
+}
+
+static void camera_update(FvtCamera *camera,
+                          const FvtPlayer *player,
+                          const SceCtrlData *pad)
+{
+    const GLfloat dt = FRAME_SECONDS;
+    const GLfloat right_x = stick_axis(pad->rx);
+    const GLfloat right_y = stick_axis(pad->ry);
+
+    camera->yaw += right_x * CAMERA_ORBIT_SPEED * dt;
+    if (camera->yaw > 360.0f) camera->yaw -= 360.0f;
+    if (camera->yaw < -360.0f) camera->yaw += 360.0f;
+    camera->pitch = clampf(camera->pitch + right_y * CAMERA_PITCH_SPEED * dt,
+                           8.0f, 52.0f);
+
+    if ((pad->buttons & SCE_CTRL_LTRIGGER) != 0U)
+        camera->distance -= CAMERA_ZOOM_SPEED * dt;
+    if ((pad->buttons & SCE_CTRL_RTRIGGER) != 0U)
+        camera->distance += CAMERA_ZOOM_SPEED * dt;
+    if ((pad->buttons & SCE_CTRL_UP) != 0U)
+        camera->height += 12.0f * dt;
+    if ((pad->buttons & SCE_CTRL_DOWN) != 0U)
+        camera->height -= 12.0f * dt;
+
+    camera->distance = clampf(camera->distance, 18.0f, 52.0f);
+    camera->height = clampf(camera->height, 5.0f, 15.0f);
+
+    camera->target_x += (player->x - camera->target_x) * CAMERA_FOLLOW_SMOOTH;
+    camera->target_y += ((player->y + camera->height) - camera->target_y) *
+                        CAMERA_FOLLOW_SMOOTH;
+    camera->target_z += (player->z - camera->target_z) * CAMERA_FOLLOW_SMOOTH;
+}
+
+static void draw_player_cube(GLfloat x,
+                             GLfloat y,
+                             GLfloat z,
+                             GLfloat width,
+                             GLfloat height,
+                             GLfloat depth,
+                             GLfloat rotation_x,
+                             GLfloat red,
+                             GLfloat green,
+                             GLfloat blue)
+{
+    glPushMatrix();
+    glTranslatef(x, y, z);
+    if (rotation_x != 0.0f)
+        glRotatef(rotation_x, 1.0f, 0.0f, 0.0f);
+    glScalef(width, height, depth);
+    glColor4f(red, green, blue, 1.0f);
+    glDrawElements(GL_TRIANGLES,
+                   (GLsizei)(sizeof(g_player_cube_indices) / sizeof(g_player_cube_indices[0])),
+                   GL_UNSIGNED_SHORT, BUFFER_OFFSET(0));
+    glPopMatrix();
+}
+
+static void draw_player(const FvtPlayer *player, const FvtCamera *camera)
+{
+    GLfloat swing = 0.0f;
+
+    camera_apply_view(camera);
+    glTranslatef(player->x, player->y, player->z);
+    glRotatef(player->yaw, 0.0f, 1.0f, 0.0f);
+    glScalef(TERRAIN_SCALE, TERRAIN_SCALE, TERRAIN_SCALE);
+
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+
+    glBindBuffer(GL_ARRAY_BUFFER, g_player_cube_vbo);
+    glVertexPointer(3, GL_FLOAT, (GLsizei)(3U * sizeof(GLfloat)),
+                    BUFFER_OFFSET(0));
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_player_cube_ebo);
+
+    if (player->moving)
+        swing = sinf(player->walk_phase) * 24.0f;
+
+    /* Temporary low-poly avatar: tunic, head, arms and articulated legs. */
+    draw_player_cube(0.0f, 9.5f, 0.0f, 5.0f, 8.0f, 3.8f,
+                     0.0f, 0.20f, 0.39f, 0.72f);
+    draw_player_cube(0.0f, 15.0f, 0.0f, 3.8f, 4.0f, 3.8f,
+                     0.0f, 0.82f, 0.64f, 0.47f);
+    draw_player_cube(-3.3f, 9.5f, 0.0f, 2.0f, 7.0f, 2.5f,
+                     -swing, 0.82f, 0.64f, 0.47f);
+    draw_player_cube(3.3f, 9.5f, 0.0f, 2.0f, 7.0f, 2.5f,
+                     swing, 0.82f, 0.64f, 0.47f);
+    draw_player_cube(-1.35f, 3.0f, 0.0f, 2.2f, 6.0f, 2.8f,
+                     swing, 0.20f, 0.23f, 0.30f);
+    draw_player_cube(1.35f, 3.0f, 0.0f, 2.2f, 6.0f, 2.8f,
+                     -swing, 0.20f, 0.23f, 0.30f);
+
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glEnable(GL_TEXTURE_2D);
+}
+
+static void show_load_error(void)
+{
+    glClearColor(0.42f, 0.025f, 0.035f, 1.0f);
+    for (;;) {
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        vglSwapBuffers(GL_FALSE);
     }
 }
 
 int main(void)
 {
     FvtCamera camera;
+    FvtPlayer player;
     SceCtrlData pad;
 
     reset_runtime_log();
@@ -334,10 +866,20 @@ int main(void)
     if (load_scene(g_scene, SCENE_OBJECT_COUNT) != 0)
         show_load_error();
 
-    camera_reset(&camera);
+    (void)height_field_load(&g_height_field,
+                            "ux0:data/StartOakValeWest_terrain.fvt");
+
+    if (player_cube_create() != 0)
+        show_load_error();
+
     if (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG) < 0)
         append_runtime_log("Controller warning: analog sampling mode unavailable.");
-    append_runtime_log("Camera: left stick pan; right stick orbit; L2/R2 zoom; D-pad up/down focus height; TRIANGLE reset; SQUARE rock; CIRCLE bench; CROSS trader bridge; START house 02.");
+
+    player_reset(&player);
+    camera_reset(&camera, &player);
+    append_runtime_log("Gameplay: left stick move; right stick orbit camera; CROSS jump; SQUARE run; L2/R2 zoom; D-pad up/down camera height; TRIANGLE respawn.");
+    if (!g_height_field.ready)
+        append_runtime_log("Gameplay warning: terrain grounding is using the flat fallback.");
 
     glClearColor(0.035f, 0.055f, 0.085f, 1.0f);
     glMatrixMode(GL_PROJECTION);
@@ -347,13 +889,20 @@ int main(void)
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    memset(&pad, 0, sizeof(pad));
 
     for (;;) {
-        if (sceCtrlPeekBufferPositive(0, &pad, 1) > 0)
-            camera_update(&camera, &pad, g_scene, SCENE_OBJECT_COUNT);
+        if (sceCtrlPeekBufferPositive(0, &pad, 1) > 0) {
+            if (player_update(&player, &camera, g_scene,
+                              SCENE_OBJECT_COUNT, &pad) != 0) {
+                camera_reset(&camera, &player);
+            }
+            camera_update(&camera, &player, &pad);
+        }
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         draw_scene(g_scene, SCENE_OBJECT_COUNT, &camera);
+        draw_player(&player, &camera);
         vglSwapBuffers(GL_TRUE);
     }
 
