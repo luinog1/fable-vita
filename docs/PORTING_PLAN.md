@@ -25,7 +25,7 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 - [x] Audit the GLB container and embedded resources locally.
 - [ ] Build a repeatable converter from the GLB subset into a compact Vita runtime format.
 - [ ] Add bounds, texture-dimension, material and geometry validation to the converter.
-- [ ] Keep all extracted and converted game content outside Git.
+- [x] Keep all extracted and converted game content outside Git.
 
 ## Stage 4 — 3D rendering proof (in progress)
 
@@ -36,9 +36,11 @@ Build a native ARM homebrew application for PlayStation Vita that can run Fable:
 - [x] Verify VBO-backed vertex/color drawing on a physical Vita.
 - [x] Verify EBO/index-buffer drawing on a physical Vita.
 - [x] Verify a continuously rotating perspective cube using VBO + EBO and depth testing on a physical Vita.
-- [ ] Verify a procedural terrain grid with depth testing and vertex colors on a physical Vita.
+- [x] Verify a procedural terrain grid with depth testing and vertex colors on a physical Vita.
+- [ ] Load and draw the Oakvale ground mesh from an external FVT1 file on a physical Vita.
 - [ ] Add a loader for the small static scene format from Stage 3.
-- [ ] Render the Oakvale ground mesh first, then one static object and one texture.
+- [ ] Load the terrain's original albedo texture.
+- [ ] Render one static object from Oakvale.
 
 ## Stage 5 — gameplay systems
 

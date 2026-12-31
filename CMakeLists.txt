@@ -19,10 +19,11 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 
 set(VITA_APP_NAME "Fable Vita")
 set(VITA_TITLEID "FBLV00001")
-set(VITA_VERSION "01.06")
+set(VITA_VERSION "01.07")
 
 add_executable(${PROJECT_NAME}
     src/main.c
+    src/fvt_mesh.c
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE
