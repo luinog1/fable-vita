@@ -4,72 +4,57 @@
 
 A native PlayStation Vita homebrew port research project for Fable: The Lost Chapters.
 
-This repository is a clean-room Vita-side prototype. It does not contain the original game executable, game assets, extracted textures, sounds, models, or other proprietary content.
+This repository contains only project-authored runtime code and build scripts. Original game banks, extracted geometry, textures, animation data and converted character packages remain on the owner's Mac and PS Vita.
 
-> Status: first playable movement prototype. Build 01.16 replaces the static inspection camera with a third-person player controller, terrain height sampling, jump/gravity, sprint, camera follow and simple collision against the currently loaded scene objects. The avatar is temporary low-poly geometry, not the original Fable hero. Physical Vita validation is pending.
+> Build 01.17 — first original-character playable slice. The player is now the original young hero (MESH_YOUNGHERO_02), with the original 76-bone hierarchy, four skinned materials and locomotion clips from Fable's HeroUnclothed animation rig. The cube placeholder and the broad invisible AABB blockers have been removed. This is the beginning of a playable Oakvale slice, not yet a complete port of Fable's engine, campaign or world.
 
-## Current milestone
+## Build 01.17
 
-- [x] Create a standalone project and VitaSDK build.
-- [x] Export and audit the user's first Fable map locally.
-- [x] Convert the Oakvale ground mesh to FVT1 and its texture to FTX1.
-- [x] Physically load and render the textured Oakvale ground in 3D.
-- [x] Add and physically verify the controller-driven inspection camera.
-- [x] Convert and physically render one Oakvale rock instance with its own texture.
-- [x] Convert and physically render a wooden bench at its original scene position.
-- [x] Convert and physically render both material parts of the Oakvale trader bridge.
-- [x] Integrate six independently textured parts of Oakvale House 02, including two alpha-mask materials; user confirmed all parts loaded on hardware in build 01.15.
-- [x] Add a third-person player controller with camera-relative movement.
-- [x] Add terrain height sampling from the local FVT grid, plus jump and gravity.
-- [x] Add sprint, camera follow/orbit/zoom and simple AABB scene-object collision.
-- [ ] Physically test movement, terrain grounding, jump, sprint, collision and camera follow in build 01.16.
-- [ ] Replace the temporary avatar with a converted Fable character and implement skeletal animation.
-- [ ] Expand interactions, world streaming, NPCs and gameplay systems incrementally.
-
-## Build 01.16 — first playable movement prototype
-
-The playable test starts at the Oakvale terrain origin. Ground height is sampled from a compact grid constructed from the terrain FVT vertices. If the terrain file is not a regular grid, the runtime logs a warning and uses a flat fallback so the controller remains testable.
-
-The first collision layer uses the loaded rock, bench, bridge and house mesh bounds as simple axis-aligned blockers. It is intentionally a prototype: it does not yet include slope/step limits, a capsule physics solver, doors, stairs, combat, interaction prompts or original Fable movement tuning.
+- Original young hero mesh: 4 primitives, 5,466 triangles, 4,104 skinned vertices and 76 bones.
+- Original Fable texture sets embedded in the local FCH1 character package.
+- Original clips: ANIM_HERO_IDLE, ANIM_HERO_WALK, ANIM_HERO_JOG, ANIM_HERO_RUN and ANIM_HERO_RUN_JUMP_01.
+- CPU skinning with interpolated local bone transforms and inverse-bind matrices, uploaded to dynamic Vita vertex buffers.
+- Third-person follow camera and camera-relative movement.
+- Terrain height sampling from the locally converted Oakvale ground grid.
+- Removed the previous broad per-object AABB collision barriers. Character movement is currently limited to the terrain footprint; the original .lev navigation/collision data and doors/obstacles are the next engine integration task.
+- The current Oakvale environment still contains the converted terrain, rock, bench, trader bridge and House 02. It is not yet the complete 727-instance scene export.
 
 ### Controls
 
-- Left analog stick: move relative to the camera direction.
+- Left analog stick: move relative to the camera.
 - Right analog stick: orbit the third-person camera.
-- Cross: jump.
-- Square: sprint while held.
-- L2 / R2: zoom the camera in / out.
-- D-pad up / down: raise / lower the camera follow height.
+- Cross: jump (uses the original hero jump clip).
+- Square: run.
+- L / R: zoom the camera.
+- D-pad up / down: adjust camera follow height.
 - Triangle: respawn at the Oakvale start point.
 
-The avatar is a temporary colored low-poly figure assembled from cubes. Its purpose is to validate the input, movement, jumping, grounding, collision and camera loop before character extraction and animation work.
+## Local game data required
 
-## Scene assets
+Build 01.17 expects the existing 22 .fvt / .ftx scene files in ux0:data, plus:
 
-Build 01.16 still expects the same 22 local files in ux0:data:
+- StartOakValeYoungHero.fch — original young hero, four textures/material parts, skeleton and the five original animation clips.
 
-- StartOakValeWest_terrain.fvt / .ftx — terrain geometry and base-colour texture.
-- StartOakValeWest_rock.fvt / .ftx — one static rock instance and texture.
-- StartOakValeWest_bench.fvt / .ftx — one static bench instance and texture.
-- StartOakValeWest_bridge_p0.fvt / .ftx and StartOakValeWest_bridge_p1.fvt / .ftx — trader bridge primitives and material textures.
-- StartOakValeWest_house02_p0.fvt / .ftx through StartOakValeWest_house02_p5.fvt / .ftx — six Oakvale House 02 primitives and their material textures.
+The FCH1 package is generated on the owner's Intel Mac from the local graphics.big and textures.big banks, then transferred to the Vita using VitaShell FTP. It is not stored in GitHub or Actions artifacts.
 
-Every primitive of a multi-part object is converted around the same world-space origin so the parts align when drawn with one object transform.
+The local conversion output is:
 
-All files are converted from the user's own local GLB on the Intel Mac and transferred to the Vita using VitaShell FTP. No extracted or converted game asset is stored in this repository or uploaded as a GitHub Actions artifact.
+    ~/FableData/exports/52879407306/StartOakValeYoungHero.fch
 
-## Build and test
+The source installation and FCH1 package are never modified by the Vita application.
 
-The Build Vita VPK workflow uses the official vitasdk/vitasdk:2026.08 container, installs vitaGL, compiles the app and packages the VPK.
+## Build and install
+
+The Build Vita VPK GitHub Actions workflow uses the official vitasdk/vitasdk:2026.08 container, installs vitaGL, compiles the application and packages the VPK.
 
 1. Open the repository's Actions tab.
-2. Select Build Vita VPK and open the latest successful run.
-3. In Artifacts, download the fable-vita-vpk archive.
-4. Extract the ZIP and install the VPK on the PS Vita.
+2. Open the latest successful Build Vita VPK run.
+3. Download the VPK artifact and extract it.
+4. Install the VPK on the PS Vita.
 
-Each artifact is retained for 14 days. The cloud build compiles the app; testing the movement and rendering still requires a physical PS Vita.
+The cloud build compiles runtime code only; the Fable character and scene assets stay local.
 
-## Local build
+### Local build
 
     export VITASDK="$HOME/vitasdk"
     export PATH="$VITASDK/bin:$PATH"
@@ -79,26 +64,28 @@ Each artifact is retained for 14 days. The cloud build compiles the app; testing
 
 The VPK is generated in build/fable_vita.vpk.
 
-## Game asset pipeline
+## Project stages
 
-The first Fable map remains on the user's Mac at:
+The current goal is an original-content playable slice of the Oakvale opening, not an executable wrapper.
 
-    ~/FableData/exports/52879407306/StartOakValeWest.glb
+1. Original young hero, original locomotion and third-person camera.
+2. Full Oakvale static scene, original .lev navigation and collision.
+3. Interaction, doors, NPCs and scripted opening sequences.
+4. Combat, equipment, inventory, quests, dialogue, audio and save/load.
+5. Region streaming, memory/frame profiling and additional Albion areas.
 
-The export contains 728 nodes, 156 mesh definitions, 135 embedded images and about 373,209 triangles across mesh instances. The terrain, rock, bench, trader bridge and House 02 are converted only by private local workflows running on the user's Intel Mac.
-
-The trader bridge is Things/node_207 / MESH_VILLAGE_TOWN_TRADERBRIDGE_01. House 02 is Things/node_82 / MESH_OAKVALE_HOUSE_02, with six primitives (4,916 triangles total) and two glTF MASK materials. Scene transforms are relative to the terrain center.
+A stage is accepted only after it builds and is tested on physical Vita hardware. Full-game compatibility and performance remain unproven.
 
 ## Project boundaries
 
-- src/ contains the Vita application.
-- docs/ contains the porting plan, asset workflow and hardware test checklist.
-- tools/ contains host-side validation utilities; they must not modify the retail game installation.
-- Game-derived files must remain outside Git. Do not commit Fable.exe, .big banks, extracted assets, converted content, retail PDBs, or screenshots containing proprietary game material.
+- src/ contains the Vita application and local FCH/FVT/FTX loaders.
+- docs/ contains the porting plan and physical hardware checklist.
+- tools/ contains host-side validation/conversion utilities in the private local-tools repository.
+- Do not commit Fable.exe, .big banks, extracted assets, converted content, retail PDBs, or screenshots containing proprietary game material.
 
 ## Relationship to FableDecomp
 
-The PC reverse-engineering project is a research reference, not a dependency of this repository: https://github.com/BuffJesus/FableDecomp. No retail game assets are copied into this repository.
+The public BuffJesus/FableDecomp project is used as a format and reverse-engineering reference. It is not a ready-made Vita engine or a dependency of this repository.
 
 ## License
 

@@ -4,66 +4,55 @@
 
 Build a native ARM homebrew application for PlayStation Vita that can run Fable: The Lost Chapters game logic and present game content using Vita-native graphics, input, audio, storage and timing services. This is a long-term reverse-engineering and engine-port project, not an executable wrapper or a promise of full-game performance.
 
-## Stage 1 — technical audit (completed)
+## Stage 1 — technical audit
 
-- Audited the public BuffJesus/FableDecomp repository and its modern C++23 layer.
-- Identified reusable format knowledge for .big banks, LZO1X, GBANK textures, saves and compiled meshes.
-- Identified missing Vita-facing systems: the game renderer, world streaming, animation runtime, collision/physics, entity lifecycle, AI and quest/gameplay integration.
-- Selected the PC TLC build as the primary research baseline.
+- [x] Audit the public FableDecomp reverse-engineering project and its format documentation.
+- [x] Identify the Vita-facing systems that need native implementations: renderer, world streaming, animation, collision/physics, entity lifecycle, AI, scripting/quests, audio and save/load.
 
-## Stage 2 — Vita runtime and first image (completed)
+## Stage 2 — Vita runtime and rendering foundation
 
-- [x] Create a clean, independent project and VitaSDK VPK build.
-- [x] Confirm the app shell and controller/input loop on hardware.
+- [x] Create a standalone VitaSDK project and VPK build.
+- [x] Confirm the app shell and controller input loop on physical hardware.
+- [x] Verify vitaGL VBO/EBO rendering, depth and perspective.
+- [x] Load the converted Oakvale terrain and texture.
+- [x] Load and display the rock, bench and trader bridge at their Oakvale scene positions.
+- [x] Load all six House 02 parts and alpha-mask materials; user confirmed the model loaded on hardware.
+- [ ] Verify alpha-cutout edges and profile scene performance separately.
 
-## Stage 3 — asset conversion (in progress)
+## Stage 3 — original hero and first playable slice
 
-- [x] Build FableForge locally on the user's Intel Mac.
-- [x] Export and audit StartOakValeWest from the user's own installation.
-- [x] Convert the Oakvale ground primitive to local FVT1 and its texture to FTX1.
-- [x] Convert one static Oakvale rock instance to local FVT1 + FTX1.
-- [x] Convert one static Oakvale bench instance to local FVT1 + FTX1.
-- [x] Convert both trader-bridge primitives and their separate base-colour materials.
-- [x] Convert all six Oakvale House 02 primitives and their base-colour textures locally.
-- [x] Add per-part OPAQUE, MASK and BLEND rendering states.
-- [x] Keep all extracted and converted game content outside Git and Actions artifacts.
+- [x] Identify original young hero MESH_YOUNGHERO_02 in the local graphics.big.
+- [x] Confirm 76 bones, four skinned primitives and 5,466 triangles.
+- [x] Match HeroUnclothed clips to the hero skeleton by bone names and parent hierarchy.
+- [x] Export local FCH1 package with original textures, skin weights, skeleton, inverse binds and five animation clips.
+- [x] Replace the cube placeholder with the original young hero model.
+- [x] Add FCH1 runtime loading, pose sampling, skeletal skinning and dynamic VBO drawing.
+- [x] Use original idle, walk, jog, run and run-jump clips.
+- [x] Remove the broad scene-object AABB blockers that prevented reaching the objects.
+- [ ] Physically test original model appearance, correct materials, skin deformation and clip transitions on PS Vita.
+- [ ] Tune character scale, camera follow, movement speed and jump using hardware observations.
 
-## Stage 4 — 3D rendering proof (completed for the current Oakvale slice)
+## Stage 4 — original Oakvale world and movement environment
 
-- [x] Select vitaGL as the initial accelerated OpenGL route.
-- [x] Verify client-array, depth, VBO and EBO drawing on a physical Vita.
-- [x] Verify a continuously rotating perspective cube and procedural terrain on hardware.
-- [x] Load the Oakvale ground mesh and original albedo texture from external FVT1/FTX1 files.
-- [x] Verify the inspection camera on physical hardware.
-- [x] Load and draw the rock mesh and texture at its original Oakvale position.
-- [x] Load and draw the bench mesh and texture at its original Oakvale position.
-- [x] Implement data-driven scene objects with multiple independently textured parts.
-- [x] Physically verify the trader bridge's two primitives render aligned together.
-- [x] Load the six parts of Oakvale House 02 in build 01.15; user confirmed the house loaded on hardware.
-- [ ] Separately verify alpha-cutout edges and profile multi-part scene performance.
+- [ ] Locate and load Oakvale's original .lev terrain/navigation sections.
+- [ ] Implement walkable areas, original nav quad-tree traversal and vertical-layer transitions.
+- [ ] Replace the temporary terrain-edge movement limit with original collision and obstacle geometry.
+- [ ] Convert the remaining Oakvale buildings, vegetation, props, doors and scene instances from the local GLB.
+- [ ] Add region spawn points and collision-aware navigation so the player can walk to the original houses, bridge and village paths.
+- [ ] Profile memory, CPU and GPU cost on real Vita hardware.
 
-## Stage 5 — first playable loop (in progress)
+## Stage 5 — opening sequence and gameplay systems
 
-- [x] Replace free camera pan with a player-controlled third-person movement loop.
-- [x] Move relative to the camera and follow the player with an orbit camera.
-- [x] Sample ground elevation from the regular Oakvale terrain vertex grid.
-- [x] Add a first jump/gravity implementation and run modifier.
-- [x] Use loaded scene-object bounds for an initial static collision layer.
-- [ ] Physically verify movement, terrain grounding, jump, collision and camera behavior on PS Vita.
-- [ ] Tune speed, jump arc, collision radius, terrain sampling and camera distances from hardware observations.
-- [ ] Replace the temporary debug avatar with the original player character mesh and animation.
+- [ ] Rebuild the opening Oakvale sequence using its original camera/animation/story clips and trigger data.
+- [ ] Port interaction prompts, doors, pickups and basic NPC behavior.
+- [ ] Port combat, equipment, inventory, quests, dialogue and reputation systems incrementally.
+- [ ] Add sound effects, music playback, save/load and persistent player state.
 
-## Stage 6 — gameplay systems and world expansion
+## Stage 6 — world streaming and campaign expansion
 
-- Recover and port subsystems incrementally: transforms, entity/component lifecycle, animation, collision/physics, input mapping, AI, scripting/quests, audio and save/load.
-- Use PC retail behavior and the FableDecomp reconstruction as references; write Vita-specific platform adapters.
-- Implement interactions, combat and stateful world entities only after the movement loop is stable.
-
-## Stage 7 — world streaming and optimization
-
-- Implement region loading/unloading, resource budgets and asynchronous I/O.
-- Profile CPU/GPU/memory on real Vita hardware before choosing draw distance, LOD, texture sizes and NPC budgets.
-- Expand the playable area only after measurements.
+- [ ] Implement resource streaming and unload/reload of world regions.
+- [ ] Profile CPU/GPU/memory on physical Vita before setting draw distance, LOD, texture sizes and NPC budgets.
+- [ ] Expand from the Oakvale opening to other Albion regions only after the first slice is stable.
 
 ## Acceptance rule
 

@@ -9,17 +9,18 @@
 
 #include "fvt_mesh.h"
 #include "fvt_texture.h"
+#include "fch_character.h"
 
 #define LOADER_LOG "ux0:data/FableVita_loader.log"
 #define BUFFER_OFFSET(bytes) ((const void *)(uintptr_t)(bytes))
 #define TERRAIN_SCALE 0.10f
+#define HERO_MODEL_SCALE 0.001f
 #define FRAME_SECONDS (1.0f / 60.0f)
-#define PLAYER_RADIUS 1.8f
-#define PLAYER_HEIGHT 17.0f
-#define PLAYER_WALK_SPEED 27.0f
-#define PLAYER_RUN_SPEED 42.0f
-#define PLAYER_JUMP_SPEED 39.0f
-#define PLAYER_GRAVITY 78.0f
+#define PLAYER_WALK_SPEED 2.67f
+#define PLAYER_JOG_SPEED 3.60f
+#define PLAYER_RUN_SPEED 3.90f
+#define PLAYER_JUMP_SPEED 10.5f
+#define PLAYER_GRAVITY 18.0f
 #define CAMERA_ORBIT_SPEED 72.0f
 #define CAMERA_PITCH_SPEED 48.0f
 #define CAMERA_ZOOM_SPEED 12.0f
@@ -50,6 +51,7 @@ typedef struct {
     GLfloat yaw;
     GLfloat vertical_velocity;
     GLfloat walk_phase;
+    GLfloat input_amount;
     uint32_t previous_buttons;
     int grounded;
     int moving;
@@ -137,28 +139,14 @@ static FvtSceneObject g_scene[] = {
 static FvtHeightField g_height_field = {
     NULL, NULL, NULL, 0U, 0U, -64.0f, 64.0f, -112.0f, 112.0f, 0
 };
-static GLuint g_player_cube_vbo;
-static GLuint g_player_cube_ebo;
-
-static const GLfloat g_player_cube_vertices[] = {
-    -0.5f, -0.5f, -0.5f,
-     0.5f, -0.5f, -0.5f,
-     0.5f,  0.5f, -0.5f,
-    -0.5f,  0.5f, -0.5f,
-    -0.5f, -0.5f,  0.5f,
-     0.5f, -0.5f,  0.5f,
-     0.5f,  0.5f,  0.5f,
-    -0.5f,  0.5f,  0.5f
-};
-
-static const uint16_t g_player_cube_indices[] = {
-    0, 2, 1, 0, 3, 2,
-    4, 5, 6, 4, 6, 7,
-    0, 1, 5, 0, 5, 4,
-    3, 7, 6, 3, 6, 2,
-    1, 2, 6, 1, 6, 5,
-    0, 4, 7, 0, 7, 3
-};
+static FchCharacter g_hero;
+static int g_anim_idle = -1;
+static int g_anim_walk = -1;
+static int g_anim_jog = -1;
+static int g_anim_run = -1;
+static int g_anim_jump = -1;
+static GLfloat g_animation_time = 0.0f;
+static int g_last_animation = -1;
 
 static GLfloat clampf(GLfloat value, GLfloat minimum, GLfloat maximum)
 {
@@ -494,25 +482,6 @@ static int load_scene(FvtSceneObject *scene, size_t scene_count)
     return 0;
 }
 
-static int player_cube_create(void)
-{
-    glGenBuffers(1, &g_player_cube_vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, g_player_cube_vbo);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(g_player_cube_vertices),
-                 g_player_cube_vertices, GL_STATIC_DRAW);
-
-    glGenBuffers(1, &g_player_cube_ebo);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_player_cube_ebo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)sizeof(g_player_cube_indices),
-                 g_player_cube_indices, GL_STATIC_DRAW);
-
-    if (g_player_cube_vbo == 0U || g_player_cube_ebo == 0U) {
-        append_runtime_log("Player mesh: unable to create cube buffers.");
-        return -1;
-    }
-    return 0;
-}
-
 static void camera_apply_view(const FvtCamera *camera)
 {
     glMatrixMode(GL_MODELVIEW);
@@ -520,7 +489,9 @@ static void camera_apply_view(const FvtCamera *camera)
     glTranslatef(0.0f, 0.0f, -camera->distance);
     glRotatef(camera->pitch, 1.0f, 0.0f, 0.0f);
     glRotatef(camera->yaw, 0.0f, 1.0f, 0.0f);
-    glTranslatef(-camera->target_x, -camera->target_y, -camera->target_z);
+    glTranslatef(-camera->target_x * TERRAIN_SCALE,
+                 -camera->target_y * TERRAIN_SCALE,
+                 -camera->target_z * TERRAIN_SCALE);
 }
 
 static void draw_part(const FvtScenePart *part,
@@ -531,7 +502,9 @@ static void draw_part(const FvtScenePart *part,
     const FvtTexture *texture = &part->texture;
 
     camera_apply_view(camera);
-    glTranslatef(object->x, object->y, object->z);
+    glTranslatef(object->x * TERRAIN_SCALE,
+                 object->y * TERRAIN_SCALE,
+                 object->z * TERRAIN_SCALE);
     glScalef(TERRAIN_SCALE, TERRAIN_SCALE, TERRAIN_SCALE);
 
     switch (part->alpha_mode) {
@@ -583,41 +556,6 @@ static void draw_scene(const FvtSceneObject *scene,
     }
 }
 
-static int player_collides_at(const FvtSceneObject *scene,
-                              size_t scene_count,
-                              GLfloat x,
-                              GLfloat y,
-                              GLfloat z)
-{
-    size_t object_index;
-    const GLfloat radius_squared = PLAYER_RADIUS * PLAYER_RADIUS;
-
-    for (object_index = 1U; object_index < scene_count; ++object_index) {
-        const FvtSceneObject *object = &scene[object_index];
-        size_t part_index;
-
-        for (part_index = 0U; part_index < object->part_count; ++part_index) {
-            const FvtHeader *bounds = &object->parts[part_index].mesh.header;
-            const GLfloat min_x = object->x + bounds->bounds_min[0];
-            const GLfloat max_x = object->x + bounds->bounds_max[0];
-            const GLfloat min_y = object->y + bounds->bounds_min[1];
-            const GLfloat max_y = object->y + bounds->bounds_max[1];
-            const GLfloat min_z = object->z + bounds->bounds_min[2];
-            const GLfloat max_z = object->z + bounds->bounds_max[2];
-            const GLfloat nearest_x = clampf(x, min_x, max_x);
-            const GLfloat nearest_z = clampf(z, min_z, max_z);
-            const GLfloat dx = x - nearest_x;
-            const GLfloat dz = z - nearest_z;
-
-            if (y + PLAYER_HEIGHT < min_y || y > max_y)
-                continue;
-            if ((dx * dx + dz * dz) < radius_squared)
-                return 1;
-        }
-    }
-    return 0;
-}
-
 static void player_reset(FvtPlayer *player)
 {
     GLfloat ground_height = 0.0f;
@@ -636,8 +574,6 @@ static void player_reset(FvtPlayer *player)
 
 static int player_update(FvtPlayer *player,
                          const FvtCamera *camera,
-                         const FvtSceneObject *scene,
-                         size_t scene_count,
                          const SceCtrlData *pad)
 {
     const GLfloat dt = FRAME_SECONDS;
@@ -663,6 +599,7 @@ static int player_update(FvtPlayer *player,
         input_forward /= input_length;
     }
 
+    player->input_amount = input_length;
     if (input_length > 0.01f) {
         const GLfloat yaw_radians = camera->yaw * (PI_F / 180.0f);
         const GLfloat sine_yaw = sinf(yaw_radians);
@@ -672,11 +609,10 @@ static int player_update(FvtPlayer *player,
         move_z = -cosine_yaw * input_forward + sine_yaw * input_x;
         player->yaw = -atan2f(move_x, -move_z) * RAD_TO_DEG;
         player->moving = 1;
-        player->walk_phase += dt * (((pad->buttons & SCE_CTRL_SQUARE) != 0U) ? 11.0f : 8.0f);
-        if (player->walk_phase > (2.0f * PI_F))
-            player->walk_phase -= 2.0f * PI_F;
         if ((pad->buttons & SCE_CTRL_SQUARE) != 0U)
             speed = PLAYER_RUN_SPEED;
+        else if (input_length > 0.72f)
+            speed = PLAYER_JOG_SPEED;
     } else {
         player->moving = 0;
     }
@@ -686,18 +622,14 @@ static int player_update(FvtPlayer *player,
         GLfloat candidate_ground;
 
         if (height_field_sample(&g_height_field, next_x, player->z,
-                                &candidate_ground) &&
-            !player_collides_at(scene, scene_count, next_x,
-                                player->y, player->z)) {
+                                &candidate_ground)) {
             player->x = next_x;
         }
 
         {
             GLfloat next_z = player->z + move_z * speed * dt;
             if (height_field_sample(&g_height_field, player->x, next_z,
-                                    &candidate_ground) &&
-                !player_collides_at(scene, scene_count, player->x,
-                                    player->y, next_z)) {
+                                    &candidate_ground)) {
                 player->z = next_z;
             }
         }
@@ -736,12 +668,12 @@ static int player_update(FvtPlayer *player,
 static void camera_reset(FvtCamera *camera, const FvtPlayer *player)
 {
     camera->target_x = player->x;
-    camera->target_y = player->y + 8.0f;
+    camera->target_y = player->y + 7.0f;
     camera->target_z = player->z;
     camera->yaw = 0.0f;
-    camera->pitch = 20.0f;
-    camera->distance = 34.0f;
-    camera->height = 8.0f;
+    camera->pitch = 15.0f;
+    camera->distance = 4.2f;
+    camera->height = 7.0f;
 }
 
 static void camera_update(FvtCamera *camera,
@@ -767,8 +699,8 @@ static void camera_update(FvtCamera *camera,
     if ((pad->buttons & SCE_CTRL_DOWN) != 0U)
         camera->height -= 12.0f * dt;
 
-    camera->distance = clampf(camera->distance, 18.0f, 52.0f);
-    camera->height = clampf(camera->height, 5.0f, 15.0f);
+    camera->distance = clampf(camera->distance, 1.8f, 8.0f);
+    camera->height = clampf(camera->height, 4.0f, 14.0f);
 
     camera->target_x += (player->x - camera->target_x) * CAMERA_FOLLOW_SMOOTH;
     camera->target_y += ((player->y + camera->height) - camera->target_y) *
@@ -776,67 +708,37 @@ static void camera_update(FvtCamera *camera,
     camera->target_z += (player->z - camera->target_z) * CAMERA_FOLLOW_SMOOTH;
 }
 
-static void draw_player_cube(GLfloat x,
-                             GLfloat y,
-                             GLfloat z,
-                             GLfloat width,
-                             GLfloat height,
-                             GLfloat depth,
-                             GLfloat rotation_x,
-                             GLfloat red,
-                             GLfloat green,
-                             GLfloat blue)
+static int animation_for_player(const FvtPlayer *player, uint32_t buttons)
 {
-    glPushMatrix();
-    glTranslatef(x, y, z);
-    if (rotation_x != 0.0f)
-        glRotatef(rotation_x, 1.0f, 0.0f, 0.0f);
-    glScalef(width, height, depth);
-    glColor4f(red, green, blue, 1.0f);
-    glDrawElements(GL_TRIANGLES,
-                   (GLsizei)(sizeof(g_player_cube_indices) / sizeof(g_player_cube_indices[0])),
-                   GL_UNSIGNED_SHORT, BUFFER_OFFSET(0));
-    glPopMatrix();
+    if (!player->grounded) return g_anim_jump;
+    if (!player->moving) return g_anim_idle;
+    if ((buttons & SCE_CTRL_SQUARE) != 0U) return g_anim_run;
+    if (player->input_amount < 0.62f) return g_anim_walk;
+    return g_anim_jog;
 }
 
-static void draw_player(const FvtPlayer *player, const FvtCamera *camera)
+static void draw_hero(const FvtPlayer *player,
+                      const FvtCamera *camera,
+                      uint32_t buttons)
 {
-    GLfloat swing = 0.0f;
+    int animation = animation_for_player(player, buttons);
+    GLfloat dt = FRAME_SECONDS;
+
+    if (animation < 0) animation = g_anim_idle;
+    if (animation != g_last_animation) {
+        g_animation_time = 0.0f;
+        g_last_animation = animation;
+    } else {
+        g_animation_time += dt;
+    }
 
     camera_apply_view(camera);
-    glTranslatef(player->x, player->y, player->z);
-    glRotatef(player->yaw, 0.0f, 1.0f, 0.0f);
-    glScalef(TERRAIN_SCALE, TERRAIN_SCALE, TERRAIN_SCALE);
-
-    glDisable(GL_TEXTURE_2D);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_BLEND);
-    glDepthMask(GL_TRUE);
-
-    glBindBuffer(GL_ARRAY_BUFFER, g_player_cube_vbo);
-    glVertexPointer(3, GL_FLOAT, (GLsizei)(3U * sizeof(GLfloat)),
-                    BUFFER_OFFSET(0));
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_player_cube_ebo);
-
-    if (player->moving)
-        swing = sinf(player->walk_phase) * 24.0f;
-
-    /* Temporary low-poly avatar: tunic, head, arms and articulated legs. */
-    draw_player_cube(0.0f, 9.5f, 0.0f, 5.0f, 8.0f, 3.8f,
-                     0.0f, 0.20f, 0.39f, 0.72f);
-    draw_player_cube(0.0f, 15.0f, 0.0f, 3.8f, 4.0f, 3.8f,
-                     0.0f, 0.82f, 0.64f, 0.47f);
-    draw_player_cube(-3.3f, 9.5f, 0.0f, 2.0f, 7.0f, 2.5f,
-                     -swing, 0.82f, 0.64f, 0.47f);
-    draw_player_cube(3.3f, 9.5f, 0.0f, 2.0f, 7.0f, 2.5f,
-                     swing, 0.82f, 0.64f, 0.47f);
-    draw_player_cube(-1.35f, 3.0f, 0.0f, 2.2f, 6.0f, 2.8f,
-                     swing, 0.20f, 0.23f, 0.30f);
-    draw_player_cube(1.35f, 3.0f, 0.0f, 2.2f, 6.0f, 2.8f,
-                     -swing, 0.20f, 0.23f, 0.30f);
-
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glEnable(GL_TEXTURE_2D);
+    glTranslatef(player->x * TERRAIN_SCALE,
+                 player->y * TERRAIN_SCALE,
+                 player->z * TERRAIN_SCALE);
+    if (g_hero.implementation != NULL)
+        (void)fch_character_draw(&g_hero, animation, g_animation_time,
+                                 player->yaw, HERO_MODEL_SCALE);
 }
 
 static void show_load_error(void)
@@ -869,22 +771,34 @@ int main(void)
     (void)height_field_load(&g_height_field,
                             "ux0:data/StartOakValeWest_terrain.fvt");
 
-    if (player_cube_create() != 0)
+    if (fch_character_load(&g_hero, "ux0:data/StartOakValeYoungHero.fch",
+                           LOADER_LOG) != 0)
         show_load_error();
+
+    g_anim_idle = fch_character_find_animation(&g_hero, "ANIM_HERO_IDLE");
+    g_anim_walk = fch_character_find_animation(&g_hero, "ANIM_HERO_WALK");
+    g_anim_jog = fch_character_find_animation(&g_hero, "ANIM_HERO_JOG");
+    g_anim_run = fch_character_find_animation(&g_hero, "ANIM_HERO_RUN");
+    g_anim_jump = fch_character_find_animation(&g_hero, "ANIM_HERO_RUN_JUMP_01");
+    if (g_anim_idle < 0 || g_anim_walk < 0 || g_anim_jog < 0 ||
+        g_anim_run < 0 || g_anim_jump < 0) {
+        append_runtime_log("Hero animation selection failed.");
+        show_load_error();
+    }
 
     if (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG) < 0)
         append_runtime_log("Controller warning: analog sampling mode unavailable.");
 
     player_reset(&player);
     camera_reset(&camera, &player);
-    append_runtime_log("Gameplay: left stick move; right stick orbit camera; CROSS jump; SQUARE run; L2/R2 zoom; D-pad up/down camera height; TRIANGLE respawn.");
+    append_runtime_log("Original hero gameplay: MESH_YOUNGHERO_02 with 76-bone skinning and Fable locomotion clips. Left stick move; right stick camera; CROSS jump; SQUARE run; L/R zoom; Triangle respawn.");
     if (!g_height_field.ready)
         append_runtime_log("Gameplay warning: terrain grounding is using the flat fallback.");
 
     glClearColor(0.035f, 0.055f, 0.085f, 1.0f);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    glFrustum(-0.745f, 0.745f, -0.419f, 0.419f, 1.0f, 300.0f);
+    glFrustum(-0.745f, 0.745f, -0.419f, 0.419f, 0.05f, 60.0f);
     glEnable(GL_TEXTURE_2D);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
     glEnableClientState(GL_VERTEX_ARRAY);
@@ -893,8 +807,7 @@ int main(void)
 
     for (;;) {
         if (sceCtrlPeekBufferPositive(0, &pad, 1) > 0) {
-            if (player_update(&player, &camera, g_scene,
-                              SCENE_OBJECT_COUNT, &pad) != 0) {
+            if (player_update(&player, &camera, &pad) != 0) {
                 camera_reset(&camera, &player);
             }
             camera_update(&camera, &player, &pad);
@@ -902,7 +815,7 @@ int main(void)
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         draw_scene(g_scene, SCENE_OBJECT_COUNT, &camera);
-        draw_player(&player, &camera);
+        draw_hero(&player, &camera, pad.buttons);
         vglSwapBuffers(GL_TRUE);
     }
 
