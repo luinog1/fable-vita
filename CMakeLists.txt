@@ -25,6 +25,7 @@ add_executable(${PROJECT_NAME}
     src/fvt_mesh.c
     src/fvt_texture.c
     src/fch_character.c
+    src/vita_elf_padding.c
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE
@@ -33,6 +34,10 @@ target_compile_options(${PROJECT_NAME} PRIVATE
     -Wextra
     -Wpedantic
     -Wformat=2
+)
+
+target_link_options(${PROJECT_NAME} PRIVATE
+    -Wl,-u,fable_vita_elf_padding
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
