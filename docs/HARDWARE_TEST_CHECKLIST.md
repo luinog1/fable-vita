@@ -40,24 +40,23 @@ Record the following for each test run:
 - [x] User reported that the movement loop works.
 - [x] Broad AABB blockers were identified as the invisible barriers.
 
-## Build 01.17 — original young hero
+## Build 01.17 / 01.18 — original hero and Oakvale navigation
 
-- [ ] VPK installs with existing scene files plus StartOakValeYoungHero.fch.
-- [ ] Original young hero appears with all four materials.
-- [ ] Skin deformation and original idle/walk/jog/run/run-jump clips work.
-- [ ] No major FPS drop or crash.
+- [ ] Original young hero appears with all four materials; skinning and idle/walk/jog/run/run-jump clips play correctly.
+- [ ] Player spawns at StartOakValeHSP and is grounded on the FVT height sample.
+- [ ] Left stick movement follows the LEV Q_NewOakValeIntro_PreAttack ground layer.
+- [ ] Blocked navigation cells prevent movement; walkable and switchable cells are accepted.
+- [ ] Camera, Cross jump, Square run and Triangle respawn work.
 
-## Build 01.18 — original Oakvale opening navigation
+## Build 01.19 — static Oakvale HSP environment chunk
 
-- [ ] VPK installs with 22 scene .fvt/.ftx files, StartOakValeYoungHero.fch and the NVG1 navigation grid in ux0:data (24 files total).
-- [ ] Player spawns at the original StartOakValeHSP marker near map coordinates X=83.8303, Y=209.8645.
-- [ ] Player grounds against the FVT height sample at that position.
-- [ ] Left stick movement follows the LEV Q_NewOakValeIntro_PreAttack ground-layer walkability raster.
-- [ ] Blocked cells prevent movement; walkable and switchable cells are accepted.
-- [ ] Player can leave the original start area along the paths and approach the populated part of the Oakvale map.
-- [ ] Right stick camera, Cross jump, Square run and Triangle respawn still work.
-- [ ] No major stutter, crash, missing hero or missing nav file.
+- [ ] VPK installs with existing scene files, FCH, NVG and StartOakVale_HSP_scene.oak in ux0:data (25 files total).
+- [ ] Static buildings, fences, gates, props and set dressing appear at the original positions around the start marker.
+- [ ] Multi-part objects preserve all material textures.
+- [ ] The player can walk around the opening neighborhood without broad invisible AABB blockers.
+- [ ] No major FPS drop, stutter, crash or missing texture.
+- [ ] Existing terrain, rock, bench, trader bridge and House 02 continue to render.
 
 ## Results
 
-Add date, device, build commit and observed results here. Do not mark the gameplay stage complete based only on a host build or emulator.
+Add date, device, build commit and observed results here. Do not mark the hardware stage complete based only on a host build or emulator.

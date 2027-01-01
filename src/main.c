@@ -79,6 +79,18 @@ typedef struct {
     size_t part_count;
 } FvtSceneObject;
 
+
+typedef struct {
+    FvtSceneObject *objects;
+    FvtScenePart *parts;
+    char **object_names;
+    char **part_names;
+    FvtTexture *textures;
+    uint32_t object_count;
+    uint32_t part_count;
+    uint32_t texture_count;
+} FvtSceneBundle;
+
 typedef struct {
     GLfloat *x_coords;
     GLfloat *z_coords;
@@ -161,6 +173,7 @@ static FvtHeightField g_height_field = {
     NULL, NULL, NULL, 0U, 0U, -64.0f, 64.0f, -112.0f, 112.0f, 0
 };
 static FvtNavigationMap g_navigation_map = {NULL, 0U, 0U, 0.0f, 0};
+static FvtSceneBundle g_oakvale_chunk = {0};
 static FchCharacter g_hero;
 static int g_anim_idle = -1;
 static int g_anim_walk = -1;
@@ -632,6 +645,379 @@ static int load_scene(FvtSceneObject *scene, size_t scene_count)
     return 0;
 }
 
+
+#define OAK2_MAX_FILE_BYTES (96U * 1024U * 1024U)
+#define OAK2_MAX_OBJECTS 256U
+#define OAK2_MAX_PARTS 1024U
+#define OAK2_MAX_TEXTURES 256U
+#define OAK2_MAX_VERTICES 65535U
+#define OAK2_MAX_INDICES 1000000U
+#define OAK2_MAX_TEXTURE_DIMENSION 1024U
+
+static int scene_bundle_read(FILE *file, void *target, size_t bytes)
+{
+    return fread(target, 1U, bytes, file) == bytes ? 0 : -1;
+}
+
+static int scene_bundle_read_u16(FILE *file, uint16_t *value)
+{
+    return scene_bundle_read(file, value, sizeof(*value));
+}
+
+static int scene_bundle_read_u32(FILE *file, uint32_t *value)
+{
+    return scene_bundle_read(file, value, sizeof(*value));
+}
+
+static int scene_bundle_read_f32(FILE *file, GLfloat *value)
+{
+    return scene_bundle_read(file, value, sizeof(*value));
+}
+
+static void scene_bundle_destroy(FvtSceneBundle *bundle)
+{
+    uint32_t i;
+    if (bundle == NULL) return;
+
+    if (bundle->parts != NULL) {
+        for (i = 0U; i < bundle->part_count; ++i) {
+            FvtScenePart *part = &bundle->parts[i];
+            if (part->mesh.vertex_buffer != 0U)
+                glDeleteBuffers(1, &part->mesh.vertex_buffer);
+            if (part->mesh.index_buffer != 0U)
+                glDeleteBuffers(1, &part->mesh.index_buffer);
+            free(bundle->part_names != NULL ? bundle->part_names[i] : NULL);
+        }
+    }
+
+    if (bundle->textures != NULL) {
+        for (i = 0U; i < bundle->texture_count; ++i) {
+            if (bundle->textures[i].texture_id != 0U)
+                glDeleteTextures(1, &bundle->textures[i].texture_id);
+        }
+    }
+
+    if (bundle->object_names != NULL) {
+        for (i = 0U; i < bundle->object_count; ++i)
+            free(bundle->object_names[i]);
+    }
+
+    free(bundle->objects);
+    free(bundle->parts);
+    free(bundle->object_names);
+    free(bundle->part_names);
+    free(bundle->textures);
+    memset(bundle, 0, sizeof(*bundle));
+}
+
+static int scene_bundle_load(FvtSceneBundle *bundle, const char *path)
+{
+    FILE *file = NULL;
+    char magic[4];
+    uint32_t version;
+    uint32_t object_count;
+    uint32_t part_count;
+    uint32_t texture_count;
+    uint32_t flags;
+    uint32_t i;
+    uint32_t next_part = 0U;
+    long file_size;
+    uint64_t total_texture_bytes = 0U;
+    char message[192];
+
+    if (bundle == NULL || path == NULL)
+        return -1;
+
+    memset(bundle, 0, sizeof(*bundle));
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        snprintf(message, sizeof(message), "OAK2 loader: cannot open %s", path);
+        append_runtime_log(message);
+        return -1;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0 ||
+        (file_size = ftell(file)) < 0 ||
+        fseek(file, 0, SEEK_SET) != 0 ||
+        file_size < 24L || (unsigned long)file_size > OAK2_MAX_FILE_BYTES) {
+        append_runtime_log("OAK2 loader: invalid file size.");
+        goto fail;
+    }
+
+    if (scene_bundle_read(file, magic, sizeof(magic)) != 0 ||
+        scene_bundle_read_u32(file, &version) != 0 ||
+        scene_bundle_read_u32(file, &object_count) != 0 ||
+        scene_bundle_read_u32(file, &part_count) != 0 ||
+        scene_bundle_read_u32(file, &texture_count) != 0 ||
+        scene_bundle_read_u32(file, &flags) != 0) {
+        append_runtime_log("OAK2 loader: truncated package header.");
+        goto fail;
+    }
+    (void)flags;
+
+    if (memcmp(magic, "OAK2", 4U) != 0 || version != 1U ||
+        object_count == 0U || object_count > OAK2_MAX_OBJECTS ||
+        part_count == 0U || part_count > OAK2_MAX_PARTS ||
+        texture_count == 0U || texture_count > OAK2_MAX_TEXTURES) {
+        append_runtime_log("OAK2 loader: unsupported magic, version or counts.");
+        goto fail;
+    }
+
+    bundle->object_count = object_count;
+    bundle->part_count = part_count;
+    bundle->texture_count = texture_count;
+    bundle->objects = (FvtSceneObject *)calloc(object_count, sizeof(FvtSceneObject));
+    bundle->parts = (FvtScenePart *)calloc(part_count, sizeof(FvtScenePart));
+    bundle->object_names = (char **)calloc(object_count, sizeof(char *));
+    bundle->part_names = (char **)calloc(part_count, sizeof(char *));
+    bundle->textures = (FvtTexture *)calloc(texture_count, sizeof(FvtTexture));
+    if (bundle->objects == NULL || bundle->parts == NULL ||
+        bundle->object_names == NULL || bundle->part_names == NULL ||
+        bundle->textures == NULL) {
+        append_runtime_log("OAK2 loader: out of memory for package tables.");
+        goto fail;
+    }
+
+    /* Texture table comes first and each unique RGBA payload is stored once. */
+    for (i = 0U; i < texture_count; ++i) {
+        uint32_t width;
+        uint32_t height;
+        uint64_t pixel_bytes;
+        unsigned char *pixels;
+        GLenum gl_error;
+
+        if (scene_bundle_read_u32(file, &width) != 0 ||
+            scene_bundle_read_u32(file, &height) != 0) {
+            append_runtime_log("OAK2 loader: truncated texture header.");
+            goto fail;
+        }
+
+        if (width == 0U || height == 0U ||
+            width > OAK2_MAX_TEXTURE_DIMENSION ||
+            height > OAK2_MAX_TEXTURE_DIMENSION) {
+            append_runtime_log("OAK2 loader: invalid texture dimensions.");
+            goto fail;
+        }
+
+        pixel_bytes = (uint64_t)width * (uint64_t)height * 4U;
+        total_texture_bytes += pixel_bytes;
+        if (pixel_bytes > 4U * 1024U * 1024U ||
+            total_texture_bytes > 64U * 1024U * 1024U) {
+            append_runtime_log("OAK2 loader: texture memory budget exceeded.");
+            goto fail;
+        }
+
+        pixels = (unsigned char *)malloc((size_t)pixel_bytes);
+        if (pixels == NULL) {
+            append_runtime_log("OAK2 loader: insufficient memory for RGBA texture.");
+            goto fail;
+        }
+        if (scene_bundle_read(file, pixels, (size_t)pixel_bytes) != 0) {
+            free(pixels);
+            append_runtime_log("OAK2 loader: truncated texture pixels.");
+            goto fail;
+        }
+
+        glGenTextures(1, &bundle->textures[i].texture_id);
+        glBindTexture(GL_TEXTURE_2D, bundle->textures[i].texture_id);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                     (GLsizei)width, (GLsizei)height, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        gl_error = glGetError();
+        free(pixels);
+
+        if (bundle->textures[i].texture_id == 0U || gl_error != GL_NO_ERROR) {
+            snprintf(message, sizeof(message),
+                     "OAK2 loader: texture upload failed at index %lu (GL 0x%04x).",
+                     (unsigned long)i, (unsigned int)gl_error);
+            append_runtime_log(message);
+            goto fail;
+        }
+
+        bundle->textures[i].width = width;
+        bundle->textures[i].height = height;
+    }
+
+    for (i = 0U; i < object_count; ++i) {
+        FvtSceneObject *object = &bundle->objects[i];
+        uint16_t name_length;
+        uint16_t object_parts;
+
+        if (scene_bundle_read_f32(file, &object->x) != 0 ||
+            scene_bundle_read_f32(file, &object->y) != 0 ||
+            scene_bundle_read_f32(file, &object->z) != 0 ||
+            scene_bundle_read_u16(file, &name_length) != 0 ||
+            scene_bundle_read_u16(file, &object_parts) != 0 ||
+            name_length == 0U || name_length > 255U ||
+            object_parts == 0U || object_parts > part_count - next_part ||
+            !isfinite(object->x) || !isfinite(object->y) || !isfinite(object->z)) {
+            append_runtime_log("OAK2 loader: invalid scene object header.");
+            goto fail;
+        }
+
+        bundle->object_names[i] = (char *)calloc((size_t)name_length + 1U, 1U);
+        if (bundle->object_names[i] == NULL ||
+            scene_bundle_read(file, bundle->object_names[i], name_length) != 0) {
+            append_runtime_log("OAK2 loader: truncated scene object name.");
+            goto fail;
+        }
+        object->name = bundle->object_names[i];
+        object->parts = &bundle->parts[next_part];
+        object->part_count = object_parts;
+
+        for (uint32_t local_part = 0U; local_part < object_parts; ++local_part) {
+            FvtScenePart *part = &bundle->parts[next_part];
+            FvtMesh *mesh = &part->mesh;
+            uint32_t vertex_count;
+            uint32_t index_count;
+            uint32_t alpha_mode;
+            GLfloat alpha_cutoff;
+            uint16_t material_name_length;
+            uint32_t texture_index;
+            FvtVertex *vertices = NULL;
+            uint16_t *indices = NULL;
+            uint32_t vertex_index;
+            uint32_t index_index;
+            char *material_name = NULL;
+
+            if (scene_bundle_read_u32(file, &vertex_count) != 0 ||
+                scene_bundle_read_u32(file, &index_count) != 0 ||
+                scene_bundle_read_u32(file, &alpha_mode) != 0 ||
+                scene_bundle_read_f32(file, &alpha_cutoff) != 0 ||
+                scene_bundle_read_u16(file, &material_name_length) != 0 ||
+                scene_bundle_read_u32(file, &texture_index) != 0) {
+                append_runtime_log("OAK2 loader: truncated material/part header.");
+                goto fail;
+            }
+
+            if (vertex_count == 0U || vertex_count > OAK2_MAX_VERTICES ||
+                index_count == 0U || index_count > OAK2_MAX_INDICES ||
+                (index_count % 3U) != 0U || alpha_mode > FVT_ALPHA_BLEND ||
+                !isfinite(alpha_cutoff) || alpha_cutoff < 0.0f || alpha_cutoff > 1.0f ||
+                material_name_length == 0U || material_name_length > 255U ||
+                texture_index >= texture_count) {
+                append_runtime_log("OAK2 loader: invalid part counts, material or texture reference.");
+                goto fail;
+            }
+
+            material_name = (char *)calloc((size_t)material_name_length + 1U, 1U);
+            vertices = (FvtVertex *)malloc((size_t)vertex_count * sizeof(FvtVertex));
+            indices = (uint16_t *)malloc((size_t)index_count * sizeof(uint16_t));
+            if (material_name == NULL || vertices == NULL || indices == NULL) {
+                free(material_name);
+                free(vertices);
+                free(indices);
+                append_runtime_log("OAK2 loader: insufficient memory for mesh part.");
+                goto fail;
+            }
+
+            if (scene_bundle_read(file, material_name, material_name_length) != 0 ||
+                scene_bundle_read(file, vertices, (size_t)vertex_count * sizeof(FvtVertex)) != 0 ||
+                scene_bundle_read(file, indices, (size_t)index_count * sizeof(uint16_t)) != 0) {
+                free(material_name);
+                free(vertices);
+                free(indices);
+                append_runtime_log("OAK2 loader: truncated scene mesh data.");
+                goto fail;
+            }
+            bundle->part_names[next_part] = material_name;
+            part->mesh_path = NULL;
+            part->texture_path = material_name;
+            part->alpha_mode = (FvtAlphaMode)alpha_mode;
+            part->alpha_cutoff = alpha_cutoff;
+            part->texture = bundle->textures[texture_index];
+
+            mesh->header.version = 1U;
+            mesh->header.header_size = sizeof(FvtHeader);
+            mesh->header.vertex_count = vertex_count;
+            mesh->header.index_count = index_count;
+            mesh->header.vertex_stride = sizeof(FvtVertex);
+            mesh->header.index_size = sizeof(uint16_t);
+            mesh->header.flags = 0U;
+            memcpy(mesh->header.magic, "FVT1", 4U);
+            for (unsigned int axis = 0U; axis < 3U; ++axis) {
+                mesh->header.bounds_min[axis] = 3.402823466e+38F;
+                mesh->header.bounds_max[axis] = -3.402823466e+38F;
+            }
+
+            for (vertex_index = 0U; vertex_index < vertex_count; ++vertex_index) {
+                const GLfloat *attributes = (const GLfloat *)&vertices[vertex_index];
+                unsigned int attribute_index;
+                for (attribute_index = 0U; attribute_index < 12U; ++attribute_index) {
+                    if (!isfinite(attributes[attribute_index])) {
+                        free(vertices);
+                        free(indices);
+                        append_runtime_log("OAK2 loader: non-finite scene vertex attribute.");
+                        goto fail;
+                    }
+                }
+                for (unsigned int axis = 0U; axis < 3U; ++axis) {
+                    const GLfloat value = vertices[vertex_index].position[axis];
+                    if (value < mesh->header.bounds_min[axis])
+                        mesh->header.bounds_min[axis] = value;
+                    if (value > mesh->header.bounds_max[axis])
+                        mesh->header.bounds_max[axis] = value;
+                }
+            }
+
+            for (index_index = 0U; index_index < index_count; ++index_index) {
+                if ((uint32_t)indices[index_index] >= vertex_count) {
+                    free(vertices);
+                    free(indices);
+                    append_runtime_log("OAK2 loader: mesh index outside vertex array.");
+                    goto fail;
+                }
+            }
+
+            glGenBuffers(1, &mesh->vertex_buffer);
+            glBindBuffer(GL_ARRAY_BUFFER, mesh->vertex_buffer);
+            glBufferData(GL_ARRAY_BUFFER,
+                         (GLsizeiptr)((size_t)vertex_count * sizeof(FvtVertex)),
+                         vertices, GL_STATIC_DRAW);
+            glGenBuffers(1, &mesh->index_buffer);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh->index_buffer);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER,
+                         (GLsizeiptr)((size_t)index_count * sizeof(uint16_t)),
+                         indices, GL_STATIC_DRAW);
+            free(vertices);
+            free(indices);
+
+            if (mesh->vertex_buffer == 0U || mesh->index_buffer == 0U) {
+                append_runtime_log("OAK2 loader: failed to allocate scene VBO/EBO.");
+                goto fail;
+            }
+
+            mesh->index_count = (GLsizei)index_count;
+            ++next_part;
+        }
+    }
+
+    if (next_part != part_count || fgetc(file) != EOF) {
+        append_runtime_log("OAK2 loader: package part count mismatch or trailing bytes.");
+        goto fail;
+    }
+
+    fclose(file);
+    snprintf(message, sizeof(message),
+             "OAK2 loader: OK; objects=%lu parts=%lu textures=%lu; RGBA bytes=%llu.",
+             (unsigned long)object_count, (unsigned long)part_count,
+             (unsigned long)texture_count,
+             (unsigned long long)total_texture_bytes);
+    append_runtime_log(message);
+    return 0;
+
+fail:
+    if (file != NULL) fclose(file);
+    scene_bundle_destroy(bundle);
+    return -1;
+}
+
+
 static void camera_apply_view(const FvtCamera *camera)
 {
     glMatrixMode(GL_MODELVIEW);
@@ -931,6 +1317,10 @@ int main(void)
                             LOADER_LOG) != 0)
         show_load_error();
 
+    if (scene_bundle_load(&g_oakvale_chunk,
+                          "ux0:data/StartOakVale_HSP_scene.oak") != 0)
+        show_load_error();
+
     if (fch_character_load(&g_hero, "ux0:data/StartOakValeYoungHero.fch",
                            LOADER_LOG) != 0)
         show_load_error();
@@ -975,6 +1365,7 @@ int main(void)
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         draw_scene(g_scene, SCENE_OBJECT_COUNT, &camera);
+        draw_scene(g_oakvale_chunk.objects, g_oakvale_chunk.object_count, &camera);
         draw_hero(&player, &camera, pad.buttons);
         vglSwapBuffers(GL_TRUE);
     }
